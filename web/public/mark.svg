@@ -1,5 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 38" fill="#ffae0b">
-  <path d="M0 36 7 4q.5-2 3-2h7l-7.5 34zm25 0 7.5-34H42l-7 32q-.5 2-3 2z"/>
-  <path fill="#bf5900" d="M10 2h7l15 34h-7z"/>
-  <path d="M10 2h7l11.2 25.5L25 36 11 6q-1-2-3-3z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" fill="#ffae0b">
+  <defs>
+    <!-- Locus shutter blade with a circular opening. -->
+    <path id="blade" d="M175.244 197.974
+      C198 215 219 222 245 223 L260 239
+      C248 216 241 195 244.473 162.856
+      C251.861 100.16 299.969 54.625 361.353 43.924
+      C370.845 42.269 387.062 40.221 377.862 34.918
+      C317.653 -4.729 225.685 -10.172 160.811 16.34
+      C153.908 19.161 152.206 23.696 148.644 29.677
+      C113.792 88.188 130.724 163.699 175.244 197.974Z"/>
+    <clipPath id="shutter">
+      <path clip-rule="evenodd" d="M0 0H500V500H0Z
+        M61 250a189 189 0 1 0 378 0a189 189 0 1 0 -378 0Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#shutter)">
+    <use href="#blade"/>
+    <use href="#blade" transform="rotate(60 250 250)"/>
+    <use href="#blade" transform="rotate(120 250 250)"/>
+    <use href="#blade" transform="rotate(180 250 250)"/>
+    <use href="#blade" transform="rotate(240 250 250)"/>
+    <use href="#blade" transform="rotate(300 250 250)"/>
+  </g>
+  <path d="M186 163 A18 18 0 0 1 213 147.41 L363.69 234.41 A18 18 0 0 1 363.69 265.59
+    L213 352.59 A18 18 0 0 1 186 337Z"/>
 </svg>
