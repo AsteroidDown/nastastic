@@ -239,6 +239,9 @@ function Library({
   logout: () => void;
 }) {
   const demo = session.mode === "demo";
+  const [autoplay, setAutoplay] = useState(
+    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
   const [page, setPage] = useState(location.hash.slice(1) || "discover");
   const [search, setSearch] = useState("");
   const [catalog, setCatalog] = useState<Media[]>();
@@ -624,7 +627,12 @@ function Library({
         ) : titles.length ? (
           <>
             {spotlight.length > 0 && (
-              <Spotlight items={spotlight} {...common} />
+              <Spotlight
+                items={spotlight}
+                {...common}
+                autoplay={autoplay}
+                stopAutoplay={() => setAutoplay(false)}
+              />
             )}
             <Shelf
               title={headings.trending}

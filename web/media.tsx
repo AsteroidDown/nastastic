@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@locus-ui/components";
 import { Check, ChevronLeft, ChevronRight, CircleCheck, Film, Info, Play, Plus, Sparkles, Star, Tv } from "lucide-react";
 import type { Media } from "../src/web/types";
@@ -33,20 +33,50 @@ export function Metadata({ media }: { media: Media }) {
   </div>;
 }
 
-export function Spotlight({ items, open, requested }: BrowserProps) {
-  const [index, setIndex] = useState(0);
-  const media = items[index] ?? items[0];
+export function Spotlight({ items, open, requested, autoplay, stopAutoplay }: BrowserProps & { autoplay: boolean; stopAutoplay: () => void }) {
+  const [position, setIndex] = useState(0);
+  const index = position < items.length ? position : 0;
+  const media = items[index];
+  const [hovered, setHovered] = useState(false);
+  const fill = useRef<HTMLSpanElement>(null);
+  const timer = useRef<Animation | null>(null);
+  useEffect(() => {
+    if (!autoplay || !fill.current) return;
+    const animation = fill.current.animate(
+      [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
+      { duration: 10000, fill: "forwards" }
+    );
+    timer.current = animation;
+    animation.onfinish = () => setIndex((index + 1) % items.length);
+    return () => {
+      animation.onfinish = null;
+      animation.cancel();
+      timer.current = null;
+    };
+  }, [autoplay, index, media.id, items.length]);
+  useEffect(() => {
+    if (!autoplay) return;
+    const update = () => {
+      if (hovered || document.hidden) timer.current?.pause();
+      else timer.current?.play();
+    };
+    update();
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, [autoplay, hovered, index, media.id, items.length]);
   const change = (delta: number) => setIndex((index + delta + items.length) % items.length);
   const managed = media.inLibrary && media.kind === "movie";
   const sent = requested.has(media.id);
-  return <section className="hero" aria-label="Featured titles">
+  return <section className="hero" aria-label="Recently added titles" onClickCapture={stopAutoplay}
+    onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }}
+    onPointerLeave={() => setHovered(false)}>
     {media.backdrop && <img key={media.id} className="scene" src={media.backdrop} alt="" fetchPriority="high"
       onError={e => { e.currentTarget.hidden = true; }} />}
-    <div className="feature" aria-live="polite">
-      {!media.plexKey && <div className="eyebrow"><Sparkles size={16}/> Featured {media.kind === "movie" ? "movie" : "series"}</div>}
+    <div className="feature" aria-live={autoplay ? "off" : "polite"}>
+      <div className="eyebrow"><Sparkles size={16}/> Recently Added</div>
       <h1>{media.title}</h1>
       <Metadata media={media} />
-      {media.overview && <p>{media.overview}</p>}
+      <p>{media.overview}</p>
       <div className="actions">
         {media.plexUrl ? <Watch url={media.plexUrl}/> : managed ? <span className="known"><CircleCheck size={18}/> In Radarr</span> :
           <Button className="primary" onClick={() => open(media, true)}>
@@ -57,11 +87,13 @@ export function Spotlight({ items, open, requested }: BrowserProps) {
     </div>
     {items.length > 1 && <>
       <div className="dots">{items.map((item, i) =>
-        <button key={item.id} aria-label={"Show " + item.title} aria-current={index === i} onClick={() => setIndex(i)} />)}
+        <button key={item.id} aria-label={"Show " + item.title} aria-current={index === i} onClick={() => setIndex(i)}>
+          {index === i && <span className={autoplay ? "slide-track" : "slide-track stopped"}><span ref={fill}/></span>}
+        </button>)}
       </div>
       <div className="arrows">
-        <button aria-label="Previous featured title" onClick={() => change(-1)}><ChevronLeft/></button>
-        <button aria-label="Next featured title" onClick={() => change(1)}><ChevronRight/></button>
+        <button aria-label="Previous recently added title" onClick={() => change(-1)}><ChevronLeft/></button>
+        <button aria-label="Next recently added title" onClick={() => change(1)}><ChevronRight/></button>
       </div>
     </>}
   </section>;
