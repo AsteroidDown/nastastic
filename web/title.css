@@ -75,6 +75,8 @@
 .selection-count { flex:1; min-width:165px; }
 .selection-count strong { font-size:17px; }
 .selection-count p { color:var(--muted); font-size:14px; white-space:pre-wrap; }
+.selection-sheet > .button.clear-selection { flex:none; padding:0; width:40px; height:40px; color:var(--muted); background:transparent; border:0; }
+.selection-sheet > .button.clear-selection:hover { color:var(--text, white); background:#ffffff12; }
 .profiles { display:flex; flex-wrap:wrap; gap:5px; }
 .profiles .button { padding:0 10px; height:36px; }
 .profiles [aria-pressed=true] { color:var(--accent); border-color:var(--accent); }

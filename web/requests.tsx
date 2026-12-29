@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
 import { Accordion, Badge, Button, Checkbox, Panel, ProgressBar } from "@locus-ui/components";
-import { ArrowLeft, ArrowUpRight, Check, CircleCheck, CircleDashed, CircleX, Clock3, ArrowDownToLine, Inbox, LoaderCircle, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, CircleCheck, CircleDashed, CircleX, Clock3, ArrowDownToLine, Inbox, LoaderCircle, Plus, Search, Trash2, X } from "lucide-react";
 import type { Draft, Media, Session, Job, Selection, TitleInfo } from "../src/web/types";
 import { Metadata, Poster, Watch } from "./media";
 import * as api from "./api";
 import "./drafts.css";
+
+// Sort only the displayed options. The first configured profile remains the default.
+const profileOrder = ["720p", "1080p", "2160p", "animation"];
+function profileRank(profile: string) {
+  const index = profileOrder.indexOf(profile.toLowerCase());
+  return index < 0 ? profileOrder.length : index;
+}
 
 const labels: Record<Job["status"], string> = {
   complete: "Complete",
@@ -325,10 +332,10 @@ export function Details({ id, seed, configure, session, jobs, close, submitted, 
         <strong>{show ? chosen.length + (chosen.length===1 ? " episode" : " episodes") + " selected" : media?.title}</strong>
         <p>{show ? seasons.filter(s=>chosen.some(e=>e.season===s)).map(s=>"Season "+s+" ("+chosen.filter(e=>e.season===s).length+")").join("  ·  ") : "Movie"}</p>
       </div>
-      {!drafting && media && <div className="profiles">{session.qualities[media.kind].map(q=>
+      {!drafting && media && <div className="profiles">{[...session.qualities[media.kind]].sort((a,b)=>profileRank(a)-profileRank(b)).map(q=>
         <Button key={q} className="secondary" aria-pressed={quality===q} onClick={()=>setQuality(q)} disabled={pending}>{q}</Button>)}</div>}
-      <Button className="secondary" disabled={pending} onClick={clear}>Clear</Button>
       <Button className="primary" disabled={pending || running} onClick={submit}><Check/>{pending ? "Submitting…" : "Confirm request"}</Button>
+      <Button className="clear-selection" aria-label="Clear selection" title="Clear selection" disabled={pending} onClick={clear}><X/></Button>
       {error && <p role="alert">{error}</p>}
     </Panel>;
   return <section className="title-page">
