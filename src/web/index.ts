@@ -33,7 +33,7 @@ function start() {
     : { origin, auth: createPlexAuth(machine), library: createPlexLibrary(url, machine) };
   return mode === "plex"
     ? createWebServer({ mode, ...plex })
-    : createWebServer({ mode, ...plex, catalog: createLiveCatalog(), notify: discordAlerts(process.env.DISCORD_REQUEST_WEBHOOK_URL, new URL(origin).origin) });
+    : createWebServer({ mode, ...plex, catalog: createLiveCatalog(), notify: discordAlerts(process.env.REQUEST_ALERT_DIR) });
 }
 
 start().listen(port, host, () => {

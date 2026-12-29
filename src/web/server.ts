@@ -451,7 +451,7 @@ export function createWebServer(options: Options): Server {
         const notify = options.mode === "live" ? options.notify : undefined;
         return await submit(response, catalog, jobs, viewer ? drafts : undefined, owner, body, allowed, picks, job=>{
           if (!notify || !viewer) return;
-          // Never block a search or log webhook credentials if Discord is down.
+          // Queue failures must not interrupt a search or expose request details.
           void Promise.resolve().then(()=>notify(job, viewer.name))
             .catch(()=>console.warn("Discord request notification failed."));
         });

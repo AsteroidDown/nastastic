@@ -1,3 +1,5 @@
+import { writeFile, rename, unlink } from "node:fs/promises";
+import { join } from "node:path";
 import type { Job, Selection } from "./types.js";
 
 export type RequestAlert = (job: Job, requester: string) => Promise<void>;
@@ -17,33 +19,25 @@ function scope({picks, season, episode}: Selection) {
   return "Movie";
 }
 
-export function discordAlerts(raw: string | undefined, origin: string, send = fetch): RequestAlert | undefined {
-  if (!raw?.trim()) return;
-  if (!/^https:\/\/discord\.com\/api\/webhooks\/\d+\/[\w.-]+$/.test(raw.trim())) {
-    throw new Error("Invalid DISCORD_REQUEST_WEBHOOK_URL. Copy the Discord channel webhook URL.");
-  }
-  const endpoint = raw.trim() + "?wait=true";
-  return async ({media,selection,createdAt}, requester) => {
-    const payload = {
-      allowed_mentions: {parse: []},
-      embeds: [{
-        author: {name: "NAStastic · New request"},
-        title: (media.title + (media.year ? " ("+media.year+")" : "")).slice(0,256),
-        url: origin + "/#title/" + media.id,
-        color: 0xffae0b,
-        fields: [
-          {name:"Requested by", value:requester.replace(/[\r\n]/g," ").slice(0,128) || "Plex user", inline:true},
-          {name:"Service", value:media.kind==="show" ? "Sonarr" : "Radarr", inline:true},
-          {name:"Selection", value:scope(selection).slice(0,1024)}
-        ],
-        timestamp: createdAt
-      }]
+// A single bot consumes only finished JSON files on the shared volume.
+export function discordAlerts(directory?: string): RequestAlert | undefined {
+  if (!directory?.trim()) return;
+  return async ({ id, media, selection, createdAt }, requester) => {
+    const alert = {
+      title: (media.title + (media.year ? " (" + media.year + ")" : "")).slice(0, 256),
+      mediaId: media.id,
+      requester: requester.replace(/[\r\n]/g, " ").slice(0, 128) || "Plex user",
+      service: media.kind === "show" ? "Sonarr" : "Radarr",
+      selection: scope(selection).slice(0, 1024),
+      createdAt
     };
-    const response = await send(endpoint, {
-      method:"POST", redirect:"error", signal:AbortSignal.timeout(5000),
-      headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
-    });
-    await response.body?.cancel();
-    if (!response.ok) throw new Error("Discord rejected the notification.");
+    const pending = join(directory, id + ".tmp");
+    await writeFile(pending, JSON.stringify(alert), { flag: "wx", mode: 0o600 });
+    try {
+      await rename(pending, join(directory, id + ".json"));
+    } catch (error) {
+      await unlink(pending).catch(() => {});
+      throw error;
+    }
   };
 }
