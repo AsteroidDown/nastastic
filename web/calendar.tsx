@@ -82,13 +82,23 @@ function Month({today,end,byDay,selected,select,full,offset,changeMonth,open}:{
 export function ReleaseCalendar({items,open}:{items:Media[];open:Open}) {
   const [today,setToday] = useState(()=>key(new Date()));
   const end = rangeEnd(today);
-  const [full,setFull] = useState(()=>sessionStorage.getItem("calendar-view")==="month");
+  const [mobile,setMobile] = useState(()=>window.matchMedia("(max-width:760px)").matches);
+  useEffect(()=>{
+    const query = window.matchMedia("(max-width:760px)");
+    const update = ()=>setMobile(query.matches);
+    update();
+    query.addEventListener("change",update);
+    return ()=>query.removeEventListener("change",update);
+  },[]);
+  const [monthView,setFull] = useState(()=>sessionStorage.getItem("calendar-view")==="month");
   const [offset,setOffset] = useState(0);
   function view(month:boolean) {
     setFull(month);
     sessionStorage.setItem("calendar-view",month?"month":"agenda");
   }
-  const [selected,select] = useState("");
+  const [desktopDay,select] = useState("");
+  const full = !mobile && monthView;
+  const selected = mobile ? "" : desktopDay;
   const [filter,setFilter] = useState("All");
   const [guides,setGuides] = useState<Record<string,Episode[]|null>>({});
   const [retry,setRetry] = useState(0);
@@ -149,24 +159,22 @@ export function ReleaseCalendar({items,open}:{items:Media[];open:Open}) {
   return <section className="release-calendar">
     <div className="release-heading">
       <div><h1>Calendar</h1><p>{display(today,{month:"short",day:"numeric"})} – {display(key(last),{dateStyle:"medium"})}</p></div>
-      <div className="release-filters view-choice" role="group" aria-label="Calendar view">
+      {!mobile && <div className="release-filters view-choice" role="group" aria-label="Calendar view">
         <Button aria-pressed={!full} onClick={()=>view(false)}><List/>List</Button>
         <Button aria-pressed={full} onClick={()=>view(true)}><CalendarDays/>Month</Button>
-      </div>
+      </div>}
       <div className="release-filters" role="group" aria-label="Release type">
         {["All","Movies","TV Shows"].map(label=><Button key={label} aria-pressed={filter===label}
           onClick={()=>setFilter(label)}>{label}</Button>)}
       </div>
     </div>
     <div className={full?"release-full":"release-layout"}>
-      <Month today={today} end={end} byDay={byDay} selected={selected} full={full} open={open}
+      {!mobile && <Month today={today} end={end} byDay={byDay} selected={selected} full={full} open={open}
         offset={offset} changeMonth={n=>{setOffset(n);select("");}}
         select={day=>{
           select(day);
           if (full) view(false);
-          if (day && window.matchMedia("(max-width:760px)").matches)
-            requestAnimationFrame(()=>document.querySelector(".release-agenda")?.scrollIntoView({block:"start"}));
-        }}/>
+        }}/>}
       {full && <div className="board-key">
         <span>TV episode</span><span>Movie</span>
         <small>Tap a release count to list that day’s releases.</small>
