@@ -1,3 +1,4 @@
+import { lookupTitle } from "./title.js";
 import { PlexAccessDenied } from "./plex-library.js";
 import type { Viewer } from "./viewer.js";
 import type { Entry } from "./storage.js";
@@ -16,7 +17,26 @@ function inventory(viewer: Viewer, id: string) {
   return data;
 }
 
-export async function reconcile(entries: Entry[], viewer: Viewer, save: (entry: Entry)=>void) {
+// Discord requests cover a season or the series. Use episodes aired at request time.
+// For an upcoming premiere, wait for its first air date instead of counting future episodes.
+const nextLookup = new WeakMap<Entry, number>();
+async function expectedEpisodes(entry: Entry, lookup: typeof lookupTitle, save: (entry:Entry)=>void) {
+  if (entry.expected || entry.job.source !== "discord") return entry.expected;
+  if ((nextLookup.get(entry) ?? 0) > Date.now()) return;
+  nextLookup.set(entry, Date.now()+300000);
+  const {media,selection,createdAt} = entry.job;
+  const info = await lookup(media.id);
+  if (info.incomplete || info.media.id !== media.id) return;
+  const episodes = info.episodes.filter(e=>selection.season==="full" || selection.season===e.season);
+  const aired = episodes.filter(e=>Date.parse(e.airDate ?? "") <= Date.parse(createdAt));
+  const selected = aired.length ? aired : episodes.filter(e=>Date.parse(e.airDate ?? "") <= Date.now());
+  if (!selected.length) return;
+  entry.expected = selected.map(e=>[e.season,e.number,e.tvdb]);
+  save(entry);
+  return entry.expected;
+}
+
+export async function reconcile(entries: Entry[], viewer: Viewer, save: (entry: Entry)=>void, lookup = lookupTitle) {
   const progress = new Map<string, {ready:number; total:number}>();
   const pending = entries.filter(({job})=>job.status !== "complete" && job.status !== "searching");
   if (!pending.length) return;
@@ -24,11 +44,12 @@ export async function reconcile(entries: Entry[], viewer: Viewer, save: (entry: 
   const queue = pending.values();
   async function worker() {
     for (const entry of queue) {
-      const {job,expected} = entry;
+      const {job} = entry;
       if (!library.byId.has(job.media.id)) continue;
       if (job.media.kind === "show") {
-        if (!expected?.length) continue;
         try {
+          const expected = await expectedEpisodes(entry, lookup, save);
+          if (!expected?.length) continue;
           const owned = await inventory(viewer, job.media.id);
           const ready = expected.filter(([s,n,tvdb])=>
             (tvdb && owned.has("tvdb:"+tvdb)) || owned.has(s+":"+n)).length;

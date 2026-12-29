@@ -1,6 +1,7 @@
 import type { RequestAlert } from "./discord.js";
 import { titleService, lookupTitle } from "./title.js";
 import type { Entry, createStorage } from "./storage.js";
+import { importDiscord } from "./discord-history.js";
 import { reconcile } from "./history.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -17,7 +18,7 @@ import { PlexAccessDenied } from "./plex-library.js";
 type Options = { storage?: ReturnType<typeof createStorage>; lookup?: typeof lookupTitle; staticDir?: string; metadata?: Metadata; drafts?: Drafts } & (
   | { mode: "demo"; catalog: DemoCatalog }
   | ({ mode: "plex"; catalog?: never } & (Target | Setup))
-  | ({ mode: "live"; catalog: Catalog; notify?: RequestAlert } & Target)
+  | ({ mode: "live"; catalog: Catalog; discordDir?: string; notify?: RequestAlert } & Target)
 );
 
 const lifetimeSeconds = 30 * 86400;
@@ -104,7 +105,7 @@ async function submit(
   const selection: Selection = { id, quality, ...(picks && {picks}), ...(typeof episode === "number" && { episode }), ...(season !== undefined && { season }) };
 
   // Sonarr updates the whole series when changing monitored seasons. Serialize writes by title.
-  const active = jobs.filter(({ job }) => job.status === "searching");
+  const active = jobs.filter(({ job }) => job.status === "searching" && !job.source);
   const existing = active.find(({ job }) => job.media.id === media.id);
   if (existing) {
     if (existing.owner === owner && existing.job.selection.quality === quality && existing.job.selection.season === season && existing.job.selection.episode === episode && JSON.stringify(existing.job.selection.picks) === JSON.stringify(picks)) {
@@ -468,8 +469,11 @@ export function createWebServer(options: Options): Server {
       }
       if (route === "GET /api/requests") {
         const shared = mode === "live" && url.searchParams.get("scope") === "all";
+        if (shared && options.mode === "live" && options.discordDir && store) {
+          importDiscord(options.discordDir, jobs, store.save);
+        }
         const entries = shared ? jobs : jobs.filter(entry => entry.owner === owner);
-        const progress = viewer ? await reconcile(entries, viewer, entry=>store?.save(entry)) : undefined;
+        const progress = viewer ? await reconcile(entries, viewer, entry=>store?.save(entry), options.lookup) : undefined;
         return json(response, 200, entries.map(({job,owner:requesterId}) => ({
           ...job, ...(shared && {mine:requesterId === owner}), availability:progress?.get(job.id)
         })));

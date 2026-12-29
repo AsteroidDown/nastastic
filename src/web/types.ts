@@ -50,6 +50,7 @@ export type Job = {
   media: Media;
   selection: Selection;
   createdAt: string;
+  source?: "discord";
   mine?: boolean;
   requester?: string;
   completedAt?: string;

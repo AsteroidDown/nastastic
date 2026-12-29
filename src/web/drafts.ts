@@ -17,7 +17,7 @@ export class DraftLimitError extends Error {
 
 // Store display metadata and provider IDs only. Playback and local artwork URLs
 // belong to a particular Plex session, and availability can change over time.
-function snapshot(media: Media): Media {
+export function snapshot(media: Media): Media {
   const { id, kind, title, year, overview, genres, runtime, rating, seasons } = media;
   if (!/^(movie|show):[1-9]\d{0,9}$/.test(id) || !id.startsWith(kind + ":")) {
     throw new Error("A provider ID is required.");

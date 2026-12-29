@@ -194,7 +194,7 @@ export function History({ jobs, drafts, session, removed, discover, open }: Hist
       <button key={job.id} className="job" onClick={() => open(job.media, false, job.selection.season, job.selection.episode, job.selection.picks)}>
         <span className="thumb"><Poster media={job.media}/></span>
         <div><strong>{job.media.title}</strong> <span>{job.media.year}</span>
-          {live && <span className="request-by">Requested by {job.mine===false ? job.requester : "you"}</span>}
+          {live && <span className="request-by">Requested by {job.mine===false ? job.requester : "you"}{job.source==="discord" && <span className="discord-source"> via Discord</span>}</span>}
           <Status job={job} demo={demo}/>
         </div>
         <time dateTime={job.createdAt}>Requested {new Date(job.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}

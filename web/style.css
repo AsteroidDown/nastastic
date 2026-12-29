@@ -431,6 +431,7 @@ select { font-size: 15px; font-weight: 450; }
 .history-filters { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin:20px 0; }
 .history .release-filters .button { gap:7px; }
 .history-filters .button span { font-variant-numeric:tabular-nums; opacity:.85; }
+.job .discord-source { margin-left:8px; color:#b3baff; white-space:nowrap; font-size:13px; }
 .job .request-by, .job time span { display:block; margin-top:5px; font-size:13px; overflow-wrap:anywhere; }
 .job time { text-align:right; }
 .job .state.complete, .status .state.complete { color:#57dc9a; background:#57dc9a18; }

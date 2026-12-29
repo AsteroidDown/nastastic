@@ -35,7 +35,7 @@ function start() {
   const storage = createStorage(".data", machine);
   return mode === "plex"
     ? createWebServer({ mode, storage, ...plex })
-    : createWebServer({ mode, storage, ...plex, catalog: createLiveCatalog(), notify: discordAlerts(process.env.REQUEST_ALERT_DIR) });
+    : createWebServer({ mode, storage, ...plex, catalog: createLiveCatalog(), discordDir: process.env.REQUEST_ALERT_DIR, notify: discordAlerts(process.env.REQUEST_ALERT_DIR) });
 }
 
 start().listen(port, host, () => {

@@ -549,3 +549,40 @@ test("expired login records are removed and interrupted requests are retained wi
   assert.equal(jobs.length,102);
   assert.ok(jobs.every(entry=>entry.job.status==="interrupted"));
 });
+
+test("Discord requests import only into authenticated shared history, deduplicate, and complete via Plex",async t=>{
+  const dir = await mkdtemp(join(tmpdir(),"nastastic-discord-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const config = plex();
+  const start = ()=> browser(createWebServer({mode:"live",...config,catalog,discordDir:dir,storage:createStorage(dir,"one")}));
+  const all = "/api/requests?scope=all";
+  const id = "12345678-1234-1234-1234-123456789abc";
+  const event = (revision:number,status:string)=>writeFile(join(dir,"discord-"+id+"-"+revision+".event"),JSON.stringify({
+    id, revision, status, mediaId:show.id, requester:"Alex", quality:"HD", title:show.title,
+    year:show.year, season:"full", createdAt:new Date().toISOString(), poster:"https://private.invalid/image", token:"secret"
+  }));
+  await event(2,"found");
+  await writeFile(join(dir,id+".json"),"website notification");
+  const api = start();
+  assert.equal((await api(all)).status,401);
+  await login(api);
+  assert.deepEqual(await (await api("/api/requests")).json(),[]);
+  const rows = await (await api(all)).json();
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].mine,false);
+  assert.equal(rows[0].source,"discord");
+  assert.equal(rows[0].requester,"Alex");
+  assert.deepEqual(rows[0].availability,{ready:1,total:3});
+  assert.doesNotMatch(JSON.stringify(rows),/secret|private/);
+  await event(1,"searching");
+  assert.deepEqual(await (await api(all)).json(),rows);
+  assert.equal(await readFile(join(dir,id+".json"),"utf8"),"website notification");
+  assert.equal((await readdir(dir)).filter(n=>n.endsWith(".event")).length,0);
+  config.library.episodes = async()=>[1,2,3].map(number=>({season:1,number,title:"Test",url:"private"}));
+  const next = start();
+  await login(next);
+  const completed = await (await next(all)).json();
+  assert.equal(completed.length,1);
+  assert.equal(completed[0].status,"complete");
+  assert.deepEqual(await (await next("/api/requests")).json(),[]);
+});

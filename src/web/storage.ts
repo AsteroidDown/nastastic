@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Job } from "./types.js";
 
 export type Entry = {
+  revision?: number;
   owner: string;
   job: Job;
   // Freeze the missing, already-aired episodes at submission, including whole-season requests.
@@ -69,7 +70,7 @@ export function createStorage(dir: string, machine: string) {
     list(): Entry[] {
       return readdirSync(history).filter(name=>name.endsWith(".json")).map(name=>{
         const entry: Entry = JSON.parse(readFileSync(join(history,name),"utf8"));
-        if (entry.job.status === "searching") {
+        if (entry.job.status === "searching" && entry.job.source !== "discord") {
           entry.job.status = "interrupted";
           entry.job.message = "Search interrupted by a restart. Check availability before retrying.";
         }
