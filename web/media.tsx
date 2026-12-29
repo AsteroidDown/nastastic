@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@locus-ui/components";
+import { Button, Skeleton } from "@locus-ui/components";
 import { Check, ChevronLeft, ChevronRight, CircleCheck, Film, Info, Play, Plus, Sparkles, Star, Tv } from "lucide-react";
 import type { Media } from "../src/web/types";
 
@@ -7,9 +7,17 @@ type Open = (media: Media, request?: boolean) => void;
 type BrowserProps = { items: Media[]; open: Open; requested: Set<string> };
 
 export function Poster({ media }: { media: Media }) {
-  const [failed, setFailed] = useState<string>();
-  if (media.poster && failed !== media.poster) return <img src={media.poster} loading="lazy" alt="" onError={() => setFailed(media.poster)} />;
-  return <span className="poster-fallback"><Film />{media.title}</span>;
+  return <PosterImage key={media.poster} src={media.poster} title={media.title}/>;
+}
+
+function PosterImage({ src, title }: { src?: string; title: string }) {
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  if (!src || state === "failed") return <span className="poster-fallback"><Film />{title}</span>;
+  return <>
+    {state === "loading" && <Skeleton className="poster-loading" variant="shimmer" aria-hidden="true"/>}
+    <img src={src} loading="lazy" alt="" aria-busy={state === "loading"}
+      onLoad={() => setState("ready")} onError={() => setState("failed")}/>
+  </>;
 }
 
 export function Watch({ url }: { url: string }) {
