@@ -16,7 +16,7 @@ GitHub Actions tests pull requests. A push to main also builds a Linux amd64 ima
    pull_policy: never
    ```
 
-   Keep the existing environment file, data volume, Caddy and cloudflared unchanged. The image must already be present. Save, check the app logs and test Plex login. Verify the signed-out /api/browse and /api/requests endpoints return 401. Container restarts clear in-memory sessions and submitted job history. They can interrupt active searches. Local saved requests on the mounted volume persist.
+   Keep the existing environment file, data volume, Caddy and cloudflared unchanged. The image must already be present. Save, check the app logs and test Plex login. Verify the signed-out /api/browse and /api/requests endpoints return 401. The data mount preserves new logins, submitted requests and private drafts. Restarts can interrupt active searches.
 3. For optional scheduled updates, review update-nastastic.sh, then copy it to a root-owned directory on a persistent dataset outside SMB shares. Ensure only root can modify the file or its parent directories. Run it once as root and confirm the Docker Compose project and service labels match your install. Schedule it with TrueNAS Cron Jobs as root during a quiet window. Example command if installed under /mnt/reds/admin-only is `/bin/sh /mnt/reds/admin-only/update-nastastic.sh`. It downloads the stable image and calls the TrueNAS redeploy job only when the running image differs. Do not run scripts as root from the SMB source share.
 4. To roll back, disable the scheduled job, pull the image tagged with a previous successful full commit SHA, replace stable in the YAML with that SHA, and save. Re-enable updates only after restoring stable.
 

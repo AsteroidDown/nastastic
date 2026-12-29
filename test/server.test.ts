@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { Readable } from "node:stream";
 import test from "node:test";
 import { localSetup } from "../src/web/discovery.js";
 import { createDrafts } from "../src/web/drafts.js";
+import { createStorage } from "../src/web/storage.js";
 import { createWebServer } from "../src/web/server.js";
 import type { DemoCatalog, Job, Media, Outcome, Selection } from "../src/web/types.js";
 
@@ -24,8 +25,7 @@ const catalog: DemoCatalog = {
 };
 
 // Exercise the HTTP listener without opening a network socket.
-function browser(server: Server, site = "https://media.test") {
-  const jar = new Map<string, string>();
+function browser(server: Server, site = "https://media.test", jar = new Map<string, string>()) {
   return async (path: string, body?: unknown, origin = site): Promise<Response> => {
     const request = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
       method: body ? "POST" : "GET",
@@ -467,4 +467,85 @@ test("calendar authorizes each show against the viewer library and returns only 
   assert.deepEqual(await (await api(path)).json(),[episode]);
   assert.deepEqual(await (await api(path)).json(),[episode]);
   assert.equal(calls,1);
+});
+
+test("encrypted browser login survives restarts, respects logout and rechecks Plex access", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "nastastic-session-"));
+  t.after(() => rm(dir, {recursive:true,force:true}));
+  const config = plex();
+  const jar = new Map<string,string>();
+  const restart = (cookies = jar, machine = "one") => browser(createWebServer({
+    mode:"live", ...config, catalog, storage:createStorage(dir, machine)
+  }),config.origin,cookies);
+  const finish = await login(restart());
+  assert.match(finish.headers.get("set-cookie")!, /Max-Age=2592000; HttpOnly; SameSite=Strict; Secure/);
+  const id = jar.get("nastastic_live")!.split("=")[1];
+  assert.equal(id.length,64);
+  const filename = (await readdir(dir,{recursive:true})).find(name=>name.includes("sessions/"))!;
+  const raw = await readFile(join(dir,filename),"utf8");
+  assert.doesNotMatch(raw,/account-secret|server-secret|Alex/);
+  assert.ok(!raw.includes(id) && !filename.includes(id));
+  assert.equal((await restart(new Map(jar),"two")("/api/browse")).status,401);
+  const restored = restart();
+  assert.equal((await (await restored("/api/session")).json()).name,"Alex");
+  const replay = new Map(jar);
+  await restored("/api/logout",{});
+  assert.equal((await restart(replay)("/api/browse")).status,401);
+  await login(restart());
+  const revoked = jar.get("nastastic_live")!.split("=")[1];
+  config.auth.verify = async () => undefined;
+  assert.equal((await restart()("/api/browse")).status,401);
+  assert.equal(createStorage(dir,"one").restore(revoked),undefined);
+});
+
+test("shared history is opt-in, survives restarts and completes only when all requested episodes arrive", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "nastastic-requests-"));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const config = plex();
+  const start = () => createWebServer({mode:"live", ...config, catalog, drafts:createDrafts(dir), storage:createStorage(dir,"one")});
+  const first = browser(start());
+  await login(first);
+  await first("/api/requests",selection);
+  await first("/api/requests",{id:movie.id,quality:"SD"});
+  config.auth.verify = async () => ({id:"12",name:"Sam",owned:false,serverToken:"secret"});
+  config.library.list = async () => [{...show,plexKey:"7"}, {...movie,plexKey:"8"}];
+  const episode = (number:number)=>({season:1, number, title:"Test", url:"private"});
+  config.library.episodes = async () => [episode(1),episode(2)];
+  const all = "/api/requests?scope=all";
+  const second = browser(start());
+  assert.equal((await second(all)).status,401);
+  await login(second);
+  assert.deepEqual(await (await second("/api/requests")).json(),[]);
+  const rows: Job[] = await (await second(all)).json();
+  assert.equal(rows.length,2);
+  assert.ok(rows.every(j=>j.mine===false && j.requester==="Alex"));
+  assert.doesNotMatch(JSON.stringify(rows), /secret|private|"owner"|plexKey|serverToken/);
+  assert.equal(rows.find(j=>j.media.kind==="movie")!.status,"complete");
+  assert.equal(rows.find(j=>j.media.kind==="show")!.status,"found");
+  assert.deepEqual(rows.find(j=>j.media.kind==="show")!.availability,{ready:1,total:2});
+  config.library.episodes = async () => [episode(1),episode(2),episode(3)];
+  const third = browser(start());
+  await login(third);
+  const completed: Job[] = await (await third(all)).json();
+  assert.ok(completed.every(j=>j.status==="complete" && j.completedAt));
+  config.library.list = async () => [];
+  const after = browser(start());
+  await login(after);
+  assert.deepEqual(await (await after(all)).json(),completed);
+});
+
+test("expired login records are removed and interrupted requests are retained without replay", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "nastastic-expiry-"));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const storage = createStorage(dir, "one");
+  const key = "ab".repeat(32);
+  storage.remember(key,{owner:"10",expires:Date.now()-1,clientId:"browser",token:"expired"});
+  assert.equal(storage.restore(key), undefined);
+  for (let i = 0; i < 102; i++) {
+    storage.save({owner:"10",job:{id:String(i),media:movie,selection:{id:movie.id,quality:"SD"},
+      status:"searching",message:"Searching",createdAt:new Date().toISOString()}});
+  }
+  const jobs = createStorage(dir,"one").list();
+  assert.equal(jobs.length,102);
+  assert.ok(jobs.every(entry=>entry.job.status==="interrupted"));
 });

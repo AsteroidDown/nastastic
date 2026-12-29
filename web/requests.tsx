@@ -7,11 +7,13 @@ import * as api from "./api";
 import "./drafts.css";
 
 const labels: Record<Job["status"], string> = {
+  complete: "Complete",
+  interrupted: "Interrupted",
   searching: "Searching",
   failed: "Request failed",
   search_failed: "Search failed",
   found: "Queued",
-  already_exists: "Already added",
+  already_exists: "Awaiting Plex",
   partial: "Partially queued",
   manual_options: "Needs review",
   unreleased: "Awaiting release",
@@ -19,7 +21,7 @@ const labels: Record<Job["status"], string> = {
 };
 
 export function active(job: Job) {
-  return !["failed", "search_failed", "partial", "manual_options", "not_found"].includes(job.status);
+  return ["searching", "found", "already_exists", "unreleased"].includes(job.status);
 }
 
 function Status({ job, demo }: { job: Job; demo: boolean }) {
@@ -30,6 +32,10 @@ function Status({ job, demo }: { job: Job; demo: boolean }) {
       {job.media.kind === "show" && job.media.inLibrary && !demo ? "Existing profile" : quality}
     </span>
     <p>{job.message}</p>
+    {job.availability && <>
+      <span>{job.availability.ready} of {job.availability.total} requested episodes available</span>
+      <RequestProgress label={job.media.title} {...job.availability}/>
+    </>}
   </div>;
 }
 
@@ -133,6 +139,19 @@ export function History({ jobs, drafts, session, removed, discover, open }: Hist
   const demo = session.mode === "demo";
   const drafting = session.mode === "plex";
   const [elapsed,setElapsed] = useState<number|null>(null);
+  const live = session.mode === "live";
+  const [mine,setMine] = useState(false);
+  type Filter = "Active" | "Complete" | "All";
+  const [filter,setFilter] = useState<Filter>();
+  const scoped = mine ? jobs.filter(job=>job.mine !== false) : jobs;
+  const groups = {
+    Active: scoped.filter(job=>active(job) || job.status==="partial"),
+    Complete: scoped.filter(job=>job.status==="complete"),
+    All: scoped
+  };
+  const selected = live ? filter ?? (groups.Active.length ? "Active" : "All") : "All";
+  const visible = groups[selected];
+  const showDrafts = drafts.length > 0 && (!live || (mine && selected==="All"));
   const preview = drafting && elapsed!==null && drafts.length>0;
   useEffect(()=>{
     if (!preview) return;
@@ -144,26 +163,43 @@ export function History({ jobs, drafts, session, removed, discover, open }: Hist
       {drafting && drafts.length>0 && <Button className="secondary" onClick={()=>setElapsed(preview?null:0)}>
         <ArrowDownToLine/>{preview?"Exit preview":"Preview downloads"}
       </Button>}
+      {live && <div className="release-filters" role="group" aria-label="Request owner">
+        <Button aria-pressed={!mine} onClick={()=>{setMine(false); setFilter(undefined);}}>All requests</Button>
+        <Button aria-pressed={mine} onClick={()=>{setMine(true); setFilter(undefined);}}>My requests</Button>
+      </div>}
     </div>
-    <p>{preview ? "Simulated activity · No downloads will start" : demo ? "These are simulated requests from this browser."
-      : drafting ? "Requests are saved locally."
-      : "Review saved requests and track searches."}</p>
-    {!jobs.length && !drafts.length && <div className="empty">
-      <Inbox size={38}/><h2>No requests yet</h2>
-      <Button className="primary" onClick={discover}>Discover titles</Button>
+    {live ? <div className="history-filters">
+      <div className="release-filters" role="group" aria-label="Request status">
+        {(["Active","Complete","All"] as const).map(label=>
+          <Button key={label} aria-pressed={selected===label} onClick={()=>setFilter(label)}>
+            {label} <span>{groups[label].length}</span>
+          </Button>)}
+      </div>
+      {!mine && drafts.length>0 && <Button className="secondary" onClick={()=>{setMine(true);setFilter("All");}}>
+        Saved requests ({drafts.length})
+      </Button>}
+    </div> : <p>{preview ? "Simulated activity · No downloads will start" : demo
+      ? "These are simulated requests from this browser." : "Requests are saved locally."}</p>}
+    {!visible.length && !showDrafts && <div className="empty">
+      <Inbox size={38}/><h2>{selected==="Active" ? "No active requests" : selected==="Complete" ? "No completed requests yet" : "No requests yet"}</h2>
+      {scoped.length ? <Button className="secondary" onClick={()=>setFilter("All")}>Show all statuses</Button>
+        : <Button className="primary" onClick={discover}>Discover titles</Button>}
     </div>}
-    {drafts.length > 0 && <>
+    {showDrafts && <>
       <h2>{preview?"Download preview":"Saved requests"}</h2>
-      {drafts.map(draft => <DraftRow elapsed={preview?elapsed:null} key={draft.id} draft={draft} live={session.mode === "live"} open={open} removed={removed}/>)}
-      {jobs.length > 0 && <h2 className="sent-heading">Submitted requests</h2>}
+      {drafts.map(draft => <DraftRow elapsed={preview?elapsed:null} key={draft.id} draft={draft} live={live} open={open} removed={removed}/>)}
+      {visible.length > 0 && <h2 className="sent-heading">Submitted requests</h2>}
     </>}
-    {jobs.map(job =>
+    {visible.map(job =>
       <button key={job.id} className="job" onClick={() => open(job.media, false, job.selection.season, job.selection.episode, job.selection.picks)}>
         <span className="thumb"><Poster media={job.media}/></span>
         <div><strong>{job.media.title}</strong> <span>{job.media.year}</span>
+          {live && <span className="request-by">Requested by {job.mine===false ? job.requester : "you"}</span>}
           <Status job={job} demo={demo}/>
         </div>
-        <time dateTime={job.createdAt}>{new Date(job.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time>
+        <time dateTime={job.createdAt}>Requested {new Date(job.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
+          {job.completedAt && <span>Completed {new Date(job.completedAt).toLocaleDateString(undefined,{dateStyle:"medium"})}</span>}
+        </time>
       </button>
     )}
   </section>;

@@ -18,7 +18,7 @@ export const startPlex = () => api<{ url: string }>('plex/start', {});
 export const finishPlex = () => api<Session>('plex/finish', {});
 export const selectServer = (id: string) => api<Session>('plex/select', { id });
 export const logout = () => api<Session>('logout', {});
-export const jobs = () => api<Job[]>('requests');
+export const jobs = (shared = false) => api<Job[]>(shared ? 'requests?scope=all' : 'requests');
 export const request = (selection: Selection) => api<Job>('requests', selection);
 export const titles = (query: string, signal?: AbortSignal) =>
   api<Media[]>(query ? 'search?q=' + encodeURIComponent(query) : 'browse', undefined, signal);

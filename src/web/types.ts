@@ -50,7 +50,11 @@ export type Job = {
   media: Media;
   selection: Selection;
   createdAt: string;
-  status: "searching" | "failed" | Outcome["status"];
+  mine?: boolean;
+  requester?: string;
+  completedAt?: string;
+  availability?: { ready:number; total:number };
+  status: "searching" | "complete" | "interrupted" | "failed" | Outcome["status"];
   message: string;
 };
 

@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { createStorage } from "./storage.js";
 import { discordAlerts } from "./discord.js";
 import { existsSync } from "node:fs";
 import { createDemoCatalog } from "./demo.js";
@@ -31,9 +32,10 @@ function start() {
   }
   const plex = url === "auto" ? remoteTarget(origin, machine)
     : { origin, auth: createPlexAuth(machine), library: createPlexLibrary(url, machine) };
+  const storage = createStorage(".data", machine);
   return mode === "plex"
-    ? createWebServer({ mode, ...plex })
-    : createWebServer({ mode, ...plex, catalog: createLiveCatalog(), notify: discordAlerts(process.env.REQUEST_ALERT_DIR) });
+    ? createWebServer({ mode, storage, ...plex })
+    : createWebServer({ mode, storage, ...plex, catalog: createLiveCatalog(), notify: discordAlerts(process.env.REQUEST_ALERT_DIR) });
 }
 
 start().listen(port, host, () => {

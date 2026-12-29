@@ -427,3 +427,21 @@ select { font-size: 15px; font-weight: 450; }
 
 @media (max-width: 380px) { nav a { font-size:11px; } }
 @media (min-width:1151px) and (max-width:1230px) { nav { margin-left:0; gap:18px; } .search kbd { display:none; } }
+
+.history-filters { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin:20px 0; }
+.history .release-filters .button { gap:7px; }
+.history-filters .button span { font-variant-numeric:tabular-nums; opacity:.85; }
+.job .request-by, .job time span { display:block; margin-top:5px; font-size:13px; overflow-wrap:anywhere; }
+.job time { text-align:right; }
+.job .state.complete, .status .state.complete { color:#57dc9a; background:#57dc9a18; }
+.job .state.found, .job .state.already_exists { color:#ffd285; background:#ffce5417; }
+@media(max-width:600px){
+  .history .release-filters { width:100%; }
+  .history .release-filters .button { flex:1; padding-inline:4px; font-size:13px; gap:4px; }
+  .job time { text-align:left; white-space:normal; }
+}
+
+.history .thumb .poster-fallback { font-size:0; gap:0; }
+.history .thumb .poster-fallback svg { height:24px; width:24px; }
+.job > div { min-width:0; overflow-wrap:anywhere; }
+.job .status .request-meter { margin-top:4px; max-width:300px; }

@@ -356,7 +356,7 @@ function Library({
     let timer: number;
     async function refresh() {
       try {
-        const updated = await api.jobs();
+        const updated = await api.jobs(requests && session.mode === "live");
         if (!disposed) {
           setJobs(updated);
           setJobsError(false);
@@ -405,7 +405,7 @@ function Library({
     }));
   }, [drafts, catalog]);
   const requested = new Set([
-    ...jobs.filter(active).map((job) => job.media.id),
+    ...jobs.filter(job => job.mine !== false && active(job)).map((job) => job.media.id),
     ...drafts.map((draft) => draft.media.id),
   ]);
   const common = { open, requested };
@@ -548,7 +548,7 @@ function Library({
             initialEpisode={history.state?.initialEpisode}
             initialPicks={history.state?.initialPicks}
             configure={history.state?.configure}
-            jobs={jobs}
+            jobs={jobs.filter(job => job.mine !== false)}
             session={session}
             close={() =>
               history.state?.fromLibrary ? history.back() : go("discover")

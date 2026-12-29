@@ -1,6 +1,8 @@
 import type { RequestAlert } from "./discord.js";
 import { titleService, lookupTitle } from "./title.js";
-import { randomUUID } from "node:crypto";
+import type { Entry, createStorage } from "./storage.js";
+import { reconcile } from "./history.js";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join } from "node:path";
@@ -12,13 +14,13 @@ import { createDrafts, DraftLimitError, type Drafts } from "./drafts.js";
 import { createMetadata, type Metadata } from "./metadata.js";
 import { PlexAccessDenied } from "./plex-library.js";
 
-type Options = { lookup?: typeof lookupTitle; staticDir?: string; metadata?: Metadata; drafts?: Drafts } & (
+type Options = { storage?: ReturnType<typeof createStorage>; lookup?: typeof lookupTitle; staticDir?: string; metadata?: Metadata; drafts?: Drafts } & (
   | { mode: "demo"; catalog: DemoCatalog }
   | ({ mode: "plex"; catalog?: never } & (Target | Setup))
   | ({ mode: "live"; catalog: Catalog; notify?: RequestAlert } & Target)
 );
 
-const lifetimeSeconds = 12 * 60 * 60;
+const lifetimeSeconds = 30 * 86400;
 const maxSessions = 256;
 const maxJobs = 100;
 const contentTypes = new Map(Object.entries({
@@ -72,7 +74,7 @@ async function readBody(request: IncomingMessage): Promise<Record<string, unknow
   }
 }
 
-type History = { owner: string; job: Job }[];
+type History = Entry[];
 type Login = { expires: number; owner: string; viewer?: Viewer };
 type Pending = { expiresAt: number; id: number; code: string; clientId: string };
 
@@ -88,7 +90,7 @@ async function submit(
   drafts: Drafts | undefined,
   owner: string,
   { id, season, quality, episode }: Record<string, unknown>, allowed?: number[], picks?: Selection["picks"],
-  onAccepted?: (job:Job)=>void
+  onAccepted?: (job:Job)=>void, persist?: (entry:Entry)=>void, requester?:string, expected?: Entry["expected"]
 ): Promise<void> {
   if (typeof id !== "string" || !id || id.length > 128 || typeof quality !== "string") {
     return json(response, 400, { error: "Choose a title and quality." });
@@ -112,12 +114,14 @@ async function submit(
   }
   if (active.length >= 3) return json(response, 429, { error: "Three requests are already running. Try again shortly." });
   const job: Job = {
-    id: randomUUID(), media, selection, createdAt: new Date().toISOString(),
+    id: randomUUID(), media, selection, requester, createdAt: new Date().toISOString(),
     status: "searching", message: "Searching for releases…"
   };
-  jobs.unshift({ owner, job });
+  const entry = {owner, job, expected};
+  persist?.(entry);
+  jobs.unshift(entry);
   onAccepted?.(job);
-  if (jobs.length > maxJobs) {
+  if (!persist && jobs.length > maxJobs) {
     let oldest = jobs.length - 1;
     while (jobs[oldest].job.status === "searching") oldest--;
     jobs.splice(oldest, 1);
@@ -159,6 +163,8 @@ async function submit(
   } catch {
     job.status = "failed";
     job.message = "The request could not be completed. Check with the server owner before retrying.";
+  } finally {
+    persist?.(entry);
   }
 }
 
@@ -174,7 +180,8 @@ export function createWebServer(options: Options): Server {
   const sessions = new Map<string, Login>();
   const pending = new Map<string, Pending>();
   const attempts = new Map<string, { until: number; count: number }>();
-  const jobs: History = [];
+  const store = options.storage;
+  const jobs: History = mode === "live" && store ? store.list() : [];
   const title = titleService(options.lookup);
   // Cache only public episode listings. Check viewer access even on cache hits.
   const schedules = new Map<string, {expires:number; data:Promise<CalendarEpisode[]>}>();
@@ -228,9 +235,13 @@ export function createWebServer(options: Options): Server {
       response.setHeader("Set-Cookie", cookies);
     }
     const key = getCookie(cookie);
+    function forget() {
+      sessions.delete(key);
+      store?.forget(key);
+    }
     let session = sessions.get(key);
     if (session && session.expires <= Date.now()) {
-      sessions.delete(key);
+      forget();
       session = undefined;
     }
     const flow = getCookie("nastastic_flow");
@@ -243,11 +254,12 @@ export function createWebServer(options: Options): Server {
       };
       json(response, 200, info);
     }
-    function signIn(viewer?: Viewer) {
-      sessions.delete(key);
+    function signIn(viewer?: Viewer, credentials?: {clientId:string; token:string}) {
+      forget();
       if (sessions.size >= maxSessions) sessions.delete(sessions.keys().next().value!);
-      const token = randomUUID();
+      const token = randomBytes(32).toString("hex");
       session = { expires: Date.now() + lifetimeSeconds * 1000, owner: viewer?.id ?? randomUUID(), viewer };
+      if (credentials) store?.remember(token, { ...credentials, expires:session.expires, owner:session.owner });
       sessions.set(token, session);
       setCookie(cookie, token, lifetimeSeconds);
       sendSession();
@@ -267,7 +279,7 @@ export function createWebServer(options: Options): Server {
     }
     if (route === "POST /api/logout") {
       choices.delete(flow);
-      sessions.delete(key);
+      forget();
       pending.delete(flow);
       session = undefined;
       setCookie(cookie, "", 0);
@@ -326,7 +338,7 @@ export function createWebServer(options: Options): Server {
         }
         const token = await options.auth.exchange(pin.clientId, pin.id, pin.code);
         if (!token) return json(response, 401, { error: "Plex sign-in was not completed. Please try again." });
-        if (target) return signIn(await openViewer(target, pin.clientId, token));
+        if (target) return signIn(await openViewer(target, pin.clientId, token), {clientId:pin.clientId, token});
         if (!setup) throw new PlexAccessDenied();
         const servers = await setup.owned(pin.clientId, token);
         if (!servers.length) {
@@ -337,6 +349,19 @@ export function createWebServer(options: Options): Server {
         setTimeout(() => choices.delete(flow), 300_000).unref();
         setCookie("nastastic_flow", flow, 300);
         return sendSession();
+      }
+      if (!session && store && target) {
+        const saved = store.restore(key);
+        if (saved) {
+          const viewer = await openViewer(target, saved.clientId, saved.token);
+          if (viewer.id !== saved.owner) throw new PlexAccessDenied();
+          // Logout may have run while Plex was responding.
+          if (store.restore(key)) {
+            session = {viewer, owner:saved.owner, expires:saved.expires};
+            if (sessions.size >= maxSessions) sessions.delete(sessions.keys().next().value!);
+            sessions.set(key, session);
+          }
+        }
       }
       if (route === "GET /api/session") {
         if (mode === "demo" && !session) return signIn();
@@ -389,6 +414,7 @@ export function createWebServer(options: Options): Server {
         if (!info) return json(response, 404, {error:"Title unavailable. Try again."});
         return json(response, 200, info);
       }
+      let expected: Entry["expected"];
       let allowed: number[] | undefined;
       let picks: Selection["picks"];
       const saving = route === "POST /api/drafts";
@@ -405,8 +431,9 @@ export function createWebServer(options: Options): Server {
           }
           const info = await title(id, viewer, catalog);
           const requested = new Set(body.picks.map(p=>JSON.stringify(p)));
-          picks = info?.episodes.filter(e=>e.eligible && requested.has(JSON.stringify([e.season,e.number])))
-            .map(e=>[e.season,e.number]);
+          expected = info?.episodes.filter(e=>e.eligible && requested.has(JSON.stringify([e.season,e.number])))
+            .map(e=>[e.season,e.number,e.tvdb]);
+          picks = expected?.map(([s,n])=>[s,n]);
           if (!picks || picks.length !== body.picks.length || picks[0][0] !== season) {
             return json(response,400,{error:"Availability changed. Refresh and select missing aired episodes."});
           }
@@ -414,8 +441,9 @@ export function createWebServer(options: Options): Server {
           if (season === "full") return json(response, 409, {error:"Select a season or episode to request."});
           const info = await title(id, viewer, catalog);
           if (!info) return json(response, 404, {error:"Series unavailable."});
-          allowed = info.episodes.filter(e => e.eligible && e.season === season &&
-            (episode === undefined || e.number === episode)).map(e => e.number);
+          expected = info.episodes.filter(e => e.eligible && e.season === season &&
+            (episode === undefined || e.number === episode)).map(e => [e.season,e.number,e.tvdb]);
+          allowed = expected.map(([,number]) => number);
           if (!allowed.length) return json(response, 400, {error:"Only missing episodes that have aired can be requested."});
         }
       }
@@ -439,8 +467,12 @@ export function createWebServer(options: Options): Server {
         return json(response, 200, await drafts.save(owner, media, season, body.episode as number | undefined, picks));
       }
       if (route === "GET /api/requests") {
-        const mine = jobs.filter(entry => entry.owner === owner).map(entry => entry.job);
-        return json(response, 200, mine);
+        const shared = mode === "live" && url.searchParams.get("scope") === "all";
+        const entries = shared ? jobs : jobs.filter(entry => entry.owner === owner);
+        const progress = viewer ? await reconcile(entries, viewer, entry=>store?.save(entry)) : undefined;
+        return json(response, 200, entries.map(({job,owner:requesterId}) => ({
+          ...job, ...(shared && {mine:requesterId === owner}), availability:progress?.get(job.id)
+        })));
       }
       if (route === "POST /api/requests" && body) {
         if (!catalog) return json(response, 403, { error: "Requests are disabled in Plex-only mode." });
@@ -454,14 +486,14 @@ export function createWebServer(options: Options): Server {
           // Queue failures must not interrupt a search or expose request details.
           void Promise.resolve().then(()=>notify(job, viewer.name))
             .catch(()=>console.warn("Discord request notification failed."));
-        });
+        }, store?.save, viewer?.name, expected);
       }
       json(response, 404, { error: "Unknown endpoint." });
     } catch (error) {
       if (error instanceof DraftLimitError) return json(response, 409, {error: "Remove a draft before saving another."});
       if (error instanceof ConnectionIssue) return json(response, 502, { error: error.message });
       if (!(error instanceof PlexAccessDenied)) throw error;
-      sessions.delete(key);
+      forget();
       setCookie(cookie, "", 0);
       json(response, route.startsWith("POST /api/plex/") ? 403 : 401,
         { error: "This Plex account does not have access to this server." });
