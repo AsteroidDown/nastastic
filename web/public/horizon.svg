@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 200">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#0a1627"/>
+      <stop offset=".5" stop-color="#166661"/>
+      <stop offset="1" stop-color="#d9ba81"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff0ac"/>
+      <stop offset="1" stop-color="#f58350"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffab71" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#ffab71" stop-opacity="0"/>
+    </radialGradient>
+    <path id="pine" d="M0 0 -3 9 -2 9 -5 16 -3 15 -7 25 -4 24 -10 34 -6 33 -12 45 12 45 6 33 10 34 4 24 7 25 3 15 5 16 2 9 3 9Z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h460v200H0z"/>
+  <path stroke="#b7e7dc" stroke-width="1.5" stroke-linecap="round" d="M20 51h0M52 14h0M86 37h0M128 15h0M151 72h0M190 43h0M230 24h0M265 10h0M316 45h0M356 27h0M380 68h0M419 20h0M444 43h0"/>
+  <path fill="#9ae5d5" opacity=".75" d="m90 54 66-28-61 28zm216 17 40-19-36 19z"/>
+  <circle fill="url(#glow)" cx="230" cy="121" r="123"/>
+  <circle fill="url(#sun)" cx="230" cy="121" r="47"/>
+  <path fill="#a27963" d="m0 125 90-14 42-12 35 17 16-3 38 16 23-13 10 5 30-23 22 6 21-13 80 41 53 10v58H0z"/>
+  <path fill="#4a5758" d="m0 144 84-43 23 4 24-12 14 14 16 3 18 12 50 13 36-3 43-17 21-18 15 1 32-18 39 47 45 14v58H0z"/>
+  <path fill="#1a4244" d="m0 114 57-44 29 29 16 5 11 14 20 4 11 8 38 6 32 12 41-12 22 2 60-21 26 2 50-38 47 27v92H0z"/>
+  <path fill="#152a32" d="m0 91 37-10 51 48 45 15 13 5 64 9 74-13 27-12 41-8 50-17 58-40v132H0z"/>
+  <g fill="#12151a">
+    <path d="m0 101 71 43 42 11 69 10 37 3 81-11 45-14 53-6 62-36v99H0z"/>
+    <use href="#pine" transform="translate(10 55) scale(1.6)"/>
+    <use href="#pine" transform="translate(32 84) scale(1.35)"/>
+    <use href="#pine" transform="translate(48 108) scale(.85)"/>
+    <use href="#pine" transform="translate(76 115) scale(.82)"/>
+    <use href="#pine" transform="translate(101 135) scale(.55)"/>
+    <use href="#pine" transform="translate(117 146) scale(.3)"/>
+    <use href="#pine" transform="translate(345 128) scale(.47)"/>
+    <use href="#pine" transform="translate(366 115) scale(.8)"/>
+    <use href="#pine" transform="translate(398 74) scale(1.5)"/>
+    <use href="#pine" transform="translate(417 92) scale(1)"/>
+    <use href="#pine" transform="translate(441 50) scale(1.9)"/>
+  </g>
+</svg>

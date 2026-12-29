@@ -1,0 +1,33 @@
+{
+  "name": "nastastic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && npm run build:web",
+    "build:web": "tsc -p web/tsconfig.json && vite build web",
+    "dev": "npm run build:web && node --import tsx src/web/index.ts",
+    "start": "node dist/src/web/index.js",
+    "test": "node --import tsx --test test/*.test.ts",
+    "setup:plex": "npm run build && node dist/src/web/index.js --discover"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@locus-ui/components": "^0.1.22",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "lucide-react": "^0.560.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^7.3.8"
+  },
+  "engines": {
+    "node": "^22.12.0 || >=24"
+  }
+}

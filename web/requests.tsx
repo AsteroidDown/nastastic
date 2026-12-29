@@ -1,0 +1,406 @@
+import { useEffect, useState } from "react";
+import { Accordion, Badge, Button, Checkbox, Panel, ProgressBar } from "@locus-ui/components";
+import { ArrowLeft, ArrowUpRight, Check, CircleCheck, CircleDashed, CircleX, Clock3, ArrowDownToLine, Inbox, LoaderCircle, Plus, Search, Trash2 } from "lucide-react";
+import type { Draft, Media, Session, Job, Selection, TitleInfo } from "../src/web/types";
+import { Metadata, Poster, Watch } from "./media";
+import * as api from "./api";
+import "./drafts.css";
+
+const labels: Record<Job["status"], string> = {
+  searching: "Searching",
+  failed: "Request failed",
+  search_failed: "Search failed",
+  found: "Queued",
+  already_exists: "Already added",
+  partial: "Partially queued",
+  manual_options: "Needs review",
+  unreleased: "Awaiting release",
+  not_found: "No release found"
+};
+
+export function active(job: Job) {
+  return !["failed", "search_failed", "partial", "manual_options", "not_found"].includes(job.status);
+}
+
+function Status({ job, demo }: { job: Job; demo: boolean }) {
+  const { season, quality } = job.selection;
+  return <div className="status">
+    <Badge className={"state " + job.status}>{demo && job.status === "found" ? "Simulated" : labels[job.status]}</Badge>
+    <span>{season && scope(season, job.selection.episode, job.selection.picks) + " · "}
+      {job.media.kind === "show" && job.media.inLibrary && !demo ? "Existing profile" : quality}
+    </span>
+    <p>{job.message}</p>
+  </div>;
+}
+
+function scope(season?: Selection["season"], episode?:number, picks?:Selection["picks"]) {
+  if (picks?.length) return picks.length===1 ? "Season " + picks[0][0] + " · Episode " + picks[0][1]
+    : picks.length + " episodes · " + [...new Set(picks.map(([s])=>"S"+s))].join(", ");
+  if (episode) return "Season " + season + " · Episode " + episode;
+  return season === "full" ? "Full series" : season ? "Season " + season : "Movie";
+}
+
+function destination(media: Media) {
+  return media.kind === "show" ? "Sonarr" : "Radarr";
+}
+
+type HistoryProps = {
+  jobs: Job[];
+  drafts: Draft[];
+  session: Session;
+  discover: () => void;
+  open: (media: Media, configure?: boolean, initialSeason?: Selection["season"], initialEpisode?:number, initialPicks?:Selection["picks"]) => void;
+  removed: (id: string) => void;
+};
+
+function RequestActivity({draft,elapsed}:{draft:Draft;elapsed:number|null}) {
+  const {media,season,episode,picks} = draft;
+  const [guide,setGuide] = useState<TitleInfo|null>();
+  useEffect(()=>{
+    if (media.kind!=="show" || !media.plexKey) return;
+    let current = true;
+    api.title(media.id).then(data=>{if(current) setGuide(data);},()=>{if(current) setGuide(null);});
+    return ()=>{current=false;};
+  },[media.id,media.kind,media.plexKey]);
+  const selected = picks ?? (episode && typeof season==="number" ? [[season,episode] as [number,number]] : undefined);
+  if (elapsed!==null) return <RequestPreview label={media.title} picks={selected} elapsed={elapsed} movie={media.kind==="movie"}/>;
+  let ready = media.kind==="movie" && media.plexKey ? 1 : 0;
+  let total = selected?.length ?? 1;
+  if (media.kind==="show" && media.plexKey) {
+    if (!guide) return <span>{guide===null?"Couldn’t check Plex":"Checking availability…"}</span>;
+    const owned = new Set(guide.episodes.filter(e=>e.url).map(e=>e.season+":"+e.number));
+    if (selected) ready = selected.filter(([s,n])=>owned.has(s+":"+n)).length;
+    else {
+      const rows = guide.episodes.filter(e=>(season==="full" || e.season===season) && (e.url || e.eligible));
+      if (guide.incomplete || !rows.length) return <span>Requested</span>;
+      ready = rows.filter(e=>e.url).length;
+      total = rows.length;
+    }
+  }
+  return <>
+    <div className="request-states">
+      {ready===total ? <span data-stage="Available"><CircleCheck size={15}/>Available</span>
+        : <span data-stage="Requested"><Check size={15}/>Requested</span>}
+      {total>1 && <span>{ready} of {total} available</span>}
+    </div>
+    {total>1 && <RequestProgress label={media.title} ready={ready} total={total}/>}
+  </>;
+}
+
+function DraftRow({ draft, live, open, removed, elapsed }: Pick<HistoryProps, "open" | "removed"> & {
+  draft: Draft; live: boolean; elapsed:number|null;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const { media, season } = draft;
+  const review = live && !(media.kind === "movie" && media.plexKey);
+  async function remove() {
+    setError("");
+    setPending(true);
+    try {
+      await api.removeDraft(draft.id);
+      removed(draft.id);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return <article className="draft-row">
+    <button className="draft-title" onClick={() => open(media, false, season, draft.episode, draft.picks)}>
+      <span className="thumb"><Poster media={media}/></span>
+      <span>
+        <strong>{media.title}</strong> {media.year || ""}
+        <span className="draft-meta">{scope(season, draft.episode, draft.picks)} · {destination(media)}</span>
+
+      </span>
+    </button>
+    <div className="request-activity"><RequestActivity draft={draft} elapsed={elapsed}/></div>
+    <div className="draft-actions">
+      <Button className="secondary" onClick={() => open(media, review, season, draft.episode, draft.picks)}>
+        {review ? "Review request" : "Details"}
+      </Button>
+      {elapsed===null && <button className="draft-remove" onClick={remove} disabled={pending}
+        aria-label={"Remove request for " + media.title + " · " + scope(season, draft.episode, draft.picks)} title="Remove request">
+        <Trash2 size={18}/>
+      </button>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </article>;
+}
+
+export function History({ jobs, drafts, session, removed, discover, open }: HistoryProps) {
+  const demo = session.mode === "demo";
+  const drafting = session.mode === "plex";
+  const [elapsed,setElapsed] = useState<number|null>(null);
+  const preview = drafting && elapsed!==null && drafts.length>0;
+  useEffect(()=>{
+    if (!preview) return;
+    const timer = window.setInterval(()=>setElapsed(t=>t===null?null:t+1),1000);
+    return ()=>window.clearInterval(timer);
+  },[preview]);
+  return <section className="history">
+    <div className="request-heading"><h1>Requests</h1>
+      {drafting && drafts.length>0 && <Button className="secondary" onClick={()=>setElapsed(preview?null:0)}>
+        <ArrowDownToLine/>{preview?"Exit preview":"Preview downloads"}
+      </Button>}
+    </div>
+    <p>{preview ? "Simulated activity · No downloads will start" : demo ? "These are simulated requests from this browser."
+      : drafting ? "Requests are saved locally."
+      : "Review saved requests and track searches."}</p>
+    {!jobs.length && !drafts.length && <div className="empty">
+      <Inbox size={38}/><h2>No requests yet</h2>
+      <Button className="primary" onClick={discover}>Discover titles</Button>
+    </div>}
+    {drafts.length > 0 && <>
+      <h2>{preview?"Download preview":"Saved requests"}</h2>
+      {drafts.map(draft => <DraftRow elapsed={preview?elapsed:null} key={draft.id} draft={draft} live={session.mode === "live"} open={open} removed={removed}/>)}
+      {jobs.length > 0 && <h2 className="sent-heading">Submitted requests</h2>}
+    </>}
+    {jobs.map(job =>
+      <button key={job.id} className="job" onClick={() => open(job.media, false, job.selection.season, job.selection.episode, job.selection.picks)}>
+        <span className="thumb"><Poster media={job.media}/></span>
+        <div><strong>{job.media.title}</strong> <span>{job.media.year}</span>
+          <Status job={job} demo={demo}/>
+        </div>
+        <time dateTime={job.createdAt}>{new Date(job.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time>
+      </button>
+    )}
+  </section>;
+}
+
+import "./title.css";
+import { DownloadPreview, EpisodeStill, SeasonRetry, RequestPreview, RequestProgress } from "./downloads";
+
+function localDay() {
+  const now = new Date();
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function airDay(airDate?:string) {
+  // Compare calendar dates without shifting date-only values across time zones or DST.
+  return Date.parse(airDate?.slice(0,10) ?? "");
+}
+
+function countdown(day:number, today:number, prefix="Coming") {
+  const days = (day - today) / 86400000;
+  if (!Number.isFinite(days)) return "Date unknown";
+  if (days < 0) return "Check availability";
+  if (days === 0) return prefix + " today";
+  if (days === 1) return prefix + " tomorrow";
+  return prefix + " in " + days + " days";
+}
+
+export function Details({ id, seed, configure, session, jobs, close, submitted, history, drafts, saved, initialSeason, initialEpisode, initialPicks }: {
+  id:string; seed?: Media; configure?:boolean; initialSeason?: Selection["season"]; initialEpisode?:number; initialPicks?:Selection["picks"];
+  drafts: Draft[]; saved: (draft: Draft) => void;
+  session: Session; jobs: Job[]; close: () => void;
+  submitted: (job: Job) => void; history: () => void;
+}) {
+  const [preview,setPreview] = useState(()=>session.mode!=="live" &&
+    new URLSearchParams(location.search).get("preview")==="downloads");
+  useEffect(()=>{
+    if (!preview) return;
+    const url=new URL(location.href);
+    url.searchParams.delete("preview");
+    window.history.replaceState(window.history.state,"",url);
+  },[preview]);
+  const [info,setInfo] = useState<TitleInfo>();
+  const [retry,setRetry] = useState(0);
+  const [error,setError] = useState("");
+  const [pending,setPending] = useState(false);
+  const [selected,setSelected] = useState(new Set<string>());
+  const [expanded,setExpanded] = useState<string[]>(initialSeason ? [String(initialSeason)] : []);
+  const [movie,setMovie] = useState(!!configure);
+  const [quality,setQuality] = useState("");
+  const media = info?.media ?? seed;
+  const show = media?.kind === "show";
+  const [today,setToday] = useState(localDay);
+  useEffect(()=>{
+    if (!show) return;
+    const midnight = new Date();
+    midnight.setHours(24,0,0,0);
+    const timer = window.setTimeout(()=>setToday(localDay()), midnight.getTime()-Date.now());
+    return ()=>window.clearTimeout(timer);
+  },[today,show]);
+  const drafting = session.mode === "plex";
+  const demo = session.mode === "demo";
+  useEffect(()=>{
+    let current = true;
+    setError("");
+    api.title(id).then(data=>{
+      if (!current) return;
+      setInfo(data);
+      setQuality(session.qualities[data.media.kind][0] ?? "");
+      if (configure && initialSeason) setSelected(new Set(data.episodes.filter(e=>e.eligible &&
+        (initialPicks ? initialPicks.some(([s,n])=>s===e.season && n===e.number) :
+          e.season===initialSeason && (!initialEpisode || initialEpisode===e.number))).map(key)));
+
+    }).catch(err=>{if(current) setError(err.message);});
+    return ()=>{current=false;};
+  },[id,retry,session]);
+  useEffect(()=>{ if(media) document.title = "NAStastic · " + media.title; },[media]);
+  const episodes = info?.episodes ?? [];
+  const seasons = [...new Set(episodes.map(e=>e.season))].sort((a,b)=>b-a);
+  const managed = !show && (media?.plexKey || media?.inLibrary);
+  const related = jobs.filter(j=>j.media.id===id);
+  const running = related.some(j=>j.status==="searching");
+  const prior = [...related.filter(active).map(j=>j.selection), ...(drafting ? drafts.filter(d=>d.media.id===id) : [])];
+  type Row = TitleInfo["episodes"][number];
+  function key(e:Row) { return e.season + ":" + e.number; }
+  function requested(e:Row) {
+    return prior.some(p=>p.picks ? p.picks.some(([s,n])=>s===e.season && n===e.number)
+      : p.season===e.season && (!p.episode || p.episode===e.number));
+  }
+  const eligible = episodes.filter(e=>e.eligible && !requested(e));
+  const chosen = eligible.filter(e=>selected.has(key(e)));
+  const picks: [number,number][] = chosen.map(e=>[e.season,e.number]);
+  const reviewing = !preview && info && (show ? chosen.length>0 : movie && !managed && !prior.length);
+  function toggle(rows:Row[], checked:boolean) {
+    setError("");
+    setSelected(prev=>{
+      const next = new Set(prev);
+      for(const e of rows) checked ? next.add(key(e)) : next.delete(key(e));
+      return next;
+    });
+  }
+  function clear() {setSelected(new Set());setMovie(false);setError("");}
+  useEffect(()=>{
+    if (!reviewing || pending) return;
+    function dismiss(event: KeyboardEvent) { if(event.key==="Escape") clear(); }
+    window.addEventListener("keydown",dismiss);
+    return ()=>window.removeEventListener("keydown",dismiss);
+  },[reviewing,pending]);
+  async function submit() {
+    if (!reviewing || pending || running) return;
+    setPending(true);
+    setError("");
+    try {
+      const selection = show ? {id,season:picks[0][0],picks} : {id};
+      if (drafting) saved(await api.saveDraft(selection));
+      else submitted(await api.request({...selection,quality}));
+      clear();
+    } catch(err) {setError((err as Error).message);}
+    finally {setPending(false);}
+  }
+  const review = reviewing &&
+    <Panel className="selection-sheet" role="region" aria-label="Request selection">
+      <div className="selection-count" aria-live="polite">
+        <strong>{show ? chosen.length + (chosen.length===1 ? " episode" : " episodes") + " selected" : media?.title}</strong>
+        <p>{show ? seasons.filter(s=>chosen.some(e=>e.season===s)).map(s=>"Season "+s+" ("+chosen.filter(e=>e.season===s).length+")").join("  ·  ") : "Movie"}</p>
+      </div>
+      {!drafting && media && <div className="profiles">{session.qualities[media.kind].map(q=>
+        <Button key={q} className="secondary" aria-pressed={quality===q} onClick={()=>setQuality(q)} disabled={pending}>{q}</Button>)}</div>}
+      <Button className="secondary" disabled={pending} onClick={clear}>Clear</Button>
+      <Button className="primary" disabled={pending || running} onClick={submit}><Check/>{pending ? "Submitting…" : "Confirm request"}</Button>
+      {error && <p role="alert">{error}</p>}
+    </Panel>;
+  return <section className="title-page">
+    <button className="return" onClick={close}><ArrowLeft size={18}/> Back</button>
+    {media && <div className="title-banner">
+      {media.backdrop && <img src={media.backdrop} alt="" className="title-art"/>}
+      <div className="thumb"><Poster media={media}/></div>
+      <div className="title-copy">
+        <h1>{media.title}</h1>
+        <div className="title-subtitle">{show ? "TV series" : "Movie"}{!id.startsWith("plex:") &&
+          <span> · {show ? "TheTVDB" : "TMDB"} #{id.split(":")[1]}</span>}</div>
+        <Metadata media={media}/>
+        {media.overview && <p>{media.overview}</p>}
+        <div className="actions">
+          {!preview && session.mode!=="live" && info && (!show || episodes.length>0) &&
+            <Button className="secondary" disabled={pending} onClick={()=>setPreview(true)}><ArrowDownToLine/>Preview downloads</Button>}
+          {!preview && media.plexUrl && <Watch url={media.plexUrl}/>}
+          {!preview && !show && !managed && info && !prior.length && <Button className="primary" onClick={()=>setMovie(true)}><Plus/> Request movie</Button>}
+          {!preview && managed && !media.plexUrl && <span className="known"><CircleCheck size={18}/>Already in library</span>}
+          {!preview && (drafts.some(d=>d.media.id===id) || related.length>0) &&
+            <Button className="secondary" onClick={history}>View requests</Button>}
+        </div>
+      </div>
+    </div>}
+    {!info && !error && <p className="lookup" role="status"><LoaderCircle className="loading" size={18}/>Loading details…</p>}
+    {error && !reviewing && <p role="alert">{error} <button className="return" onClick={()=>setRetry(n=>n+1)}>Retry</button></p>}
+    {info && preview && <DownloadPreview info={info} close={()=>setPreview(false)}/>}
+    {!preview && related[0] && <div className="result"><Status job={related[0]} demo={demo}/></div>}
+    {!preview && show && info && <>
+      <div className="season-bar">
+        <h2>Seasons</h2>
+        <span>{seasons.length} {seasons.length===1?"season":"seasons"} · {episodes.length} {episodes.length===1?"episode":"episodes"}</span>
+        {seasons.length>1 && <Button className="secondary" onClick={()=>setExpanded(expanded.length===seasons.length ? [] : seasons.map(String))}>
+          {expanded.length===seasons.length ? "Collapse all" : "Expand all"}
+        </Button>}
+      </div>
+      {info.incomplete && <p>Episode guide unavailable. Requests are paused until air dates can be verified.</p>}
+      {!info.incomplete && !episodes.length && <p>No episodes listed yet.</p>}
+      {seasons.map(s=>{
+        const rows = episodes.filter(e=>e.season===s);
+        const downloaded = rows.filter(e=>e.url).length;
+        const missing = rows.filter(e=>!e.url && e.eligible).length;
+        const upcoming = rows.length - downloaded - missing;
+        const nextDay = rows.reduce((next,e)=>{
+          if (e.url || e.eligible) return next;
+          const day = airDay(e.airDate);
+          return day >= today && day < next ? day : next;
+        }, Infinity);
+        const state = missing ? (downloaded ? "partial" : "missing") : upcoming ? "upcoming" : "complete";
+        const Icon = { complete: CircleCheck, partial: CircleDashed, missing: CircleX, upcoming: Clock3 }[state];
+        const summary = [downloaded + " downloaded", missing + " missing", upcoming && upcoming + " upcoming"].filter(Boolean).join(", ");
+        const choices = eligible.filter(e=>e.season===s);
+        const count = chosen.filter(e=>e.season===s).length;
+        const existing = rows.filter(e=>e.eligible && requested(e)).length;
+        const open = expanded.includes(String(s));
+        return <div className="season-block" key={s}>
+          {choices.length>0 && <Checkbox.Root className="season-check" checked={!!count && count===choices.length}
+            indeterminate={count>0 && count<choices.length} disabled={pending}
+            onCheckedChange={()=>toggle(choices,count!==choices.length)}>
+            <Checkbox.Indicator aria-label={"Select Season "+s}/>
+          </Checkbox.Root>}
+          {session.mode==="live" && choices.length>count &&
+            <SeasonRetry season={s} count={choices.length-count} disabled={pending || running}
+              onRetry={()=>toggle(choices,true)}/>}
+          <Accordion.Root variant="clear" value={open ? String(s) : ""} onValueChange={()=>setExpanded(prev=>
+            open ? prev.filter(v=>v!==String(s)) : [...prev,String(s)])}>
+            <Accordion.Item value={String(s)}>
+              <Accordion.Header aria-expanded={open}>
+                <strong>Season {s}</strong>
+                <span className="season-total">{downloaded} of {rows.length}</span>
+                {count>0 ? <span className="picked">{count} selected</span> : existing>0 && <span className="picked">{existing} requested</span>}
+                <span className="season-meter" title={summary} role="progressbar" aria-label={"Season "+s+" downloads"}
+                  aria-valuemin={0} aria-valuemax={rows.length} aria-valuenow={downloaded} aria-valuetext={summary}>
+                  <ProgressBar.Root>
+                    <ProgressBar.Fill value={downloaded / rows.length}/>
+                    <ProgressBar.Fill className="upcoming-fill" value={upcoming / rows.length}/>
+                  </ProgressBar.Root>
+                  <span className={"season-status "+state}><Icon aria-hidden="true" size={17}/>{missing ? missing+" missing" : upcoming ? upcoming+" upcoming" : "Complete"}</span>
+                </span>
+                {Number.isFinite(nextDay) && <span className="next-episode">
+                  {countdown(nextDay,today,"Next episode")}
+                </span>}
+              </Accordion.Header>
+              <Accordion.Content hidden={!open}>
+                {open && rows.map(e=><div className="episode" key={e.number}>
+                  {e.eligible && !requested(e) ? <Checkbox.Root checked={selected.has(key(e))} disabled={pending}
+                    onCheckedChange={()=>toggle([e],!selected.has(key(e)))}>
+                    <Checkbox.Indicator aria-label={"Select Season "+s+" Episode "+e.number}/>
+                  </Checkbox.Root> : <span/>}
+                  <EpisodeStill episode={e}/>
+                  <div><strong>{e.title}</strong>
+                    {e.airDate && <time>{e.airDate.slice(0,10)}</time>}
+                    {e.overview && <p>{e.overview}</p>}
+                  </div>
+                  {e.url ? <a className="episode-link" href={e.url} target="_blank" rel="noreferrer" aria-label={"Watch " + e.title}>Watch<ArrowUpRight size={16}/></a>
+                    : !e.eligible ? <span className="future">{countdown(airDay(e.airDate),today)}</span>
+                    : requested(e) ? <span className="known"><Check size={16}/>Requested</span>
+                    : session.mode==="live" && !selected.has(key(e)) &&
+                      <Button className="secondary" disabled={pending || running}
+                        aria-label={"Search again for Season "+s+" Episode "+e.number}
+                        onClick={()=>toggle([e],true)}><Search/>Search again</Button>}
+                </div>)}
+              </Accordion.Content>
+            </Accordion.Item>
+          </Accordion.Root>
+        </div>;
+      })}
+    </>}
+    {review}
+  </section>;
+}

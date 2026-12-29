@@ -1,0 +1,85 @@
+.release-calendar { max-width:1160px; margin:auto; }
+.release-heading,.month-controls,.release-filters,.release-row,.release-kind,.release-agenda p,.month-key { display:flex; align-items:center; gap:10px; }
+.release-heading,.month-controls { justify-content:space-between; }
+.release-heading { flex-wrap:wrap; margin-bottom:26px; }
+.release-heading p,.release-agenda p { color:var(--muted); font-size:14px; margin-top:6px; }
+.release-agenda p button { color:var(--accent); }
+.release-filters { background:#171a20; padding:4px; border-radius:12px; gap:2px; }
+.release-filters .button,.month-controls .button { height:35px; padding:0 16px; font-size:14px; color:var(--muted); border-radius:9px; }
+.release-filters [aria-pressed=true] { color:var(--accent); background:#ffae0b1a; }
+.release-layout { display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:clamp(24px,4vw,64px); align-items:start; }
+.release-month,.release-row { border:1px solid var(--line); border-radius:14px; background:#13161b; }
+.release-month { grid-area:1/2; padding:14px; position:sticky; top:18px; }
+.month-controls .button { padding:0 8px; }
+.month-grid { display:grid; grid-template-columns:repeat(7,1fr); text-align:center; font-size:14px; }
+.month-grid span,.month-key { font-size:12px; color:var(--muted); padding:12px 0 6px; }
+.month-grid button { height:39px; position:relative; border-radius:10px; }
+.release-month button:disabled { opacity:.28; cursor:default; }
+.month-grid [aria-current] { box-shadow:inset 0 0 0 1px var(--accent); color:var(--accent); }
+.month-grid button:enabled:hover,.month-controls button:enabled:hover,.release-row:hover { background:#1d2128; }
+.month-grid button[aria-pressed=true]:enabled { background:var(--accent); color:#231900; }
+.month-grid .has-release:after,.month-key:before { content:""; background:var(--accent); width:5px; height:5px; border-radius:50%; }
+.month-grid .has-release:after { position:absolute; bottom:4px; left:calc(50% - 2.5px); }
+.month-grid .has-release[aria-pressed=true]:after { background:currentColor; }
+.month-key { justify-content:center; gap:7px; }
+.release-agenda h2 { font-size:18px; margin:25px 0 12px; letter-spacing:-.02em; }
+.release-agenda > div:first-child h2 { margin-top:0; }
+.release-agenda time { color:var(--accent); margin-right:10px; }
+.release-row { width:100%; text-align:left; gap:16px; padding:12px 16px; margin-top:8px; color:var(--muted); }
+.release-row .thumb { width:48px; border-radius:6px; flex:none; }
+.release-row strong { color:white; font-size:17px; overflow-wrap:anywhere; }
+.release-detail { display:block; margin-top:4px; font-size:14px; overflow-wrap:anywhere; }
+.release-detail b { font-weight:550; color:#9ebaf8; margin-right:6px; }
+.release-kind { margin-left:auto; font-size:13px; gap:6px; }
+@media(max-width:760px) {
+  .release-layout { display:flex; flex-direction:column; align-items:stretch; gap:20px; }
+  .release-month { position:static; padding:8px 12px; }
+  .month-grid button { height:34px; }
+  .release-heading { margin-bottom:16px; gap:16px; }
+  .release-filters { width:100%; }
+  .release-filters .button { flex:1; padding-inline:6px; }
+  .release-row { gap:12px; padding:10px; }
+  .release-kind { display:none; }
+  .release-row > svg { margin-left:auto; }
+}
+.release-row .poster-fallback { font-size:0; gap:0; }
+.view-choice { margin-left:auto; }
+.view-choice .button svg { width:16px; height:16px; }
+.release-board { border:1px solid var(--line); background:#13161b; border-radius:15px; overflow:hidden; }
+.release-board .month-controls { padding:10px 15px; font-size:18px; }
+.release-board button:disabled { cursor:default; opacity:.3; }
+.board-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); background:var(--line); gap:1px; border-top:1px solid var(--line); }
+.board-weekday { padding:9px; background:#191c22; text-align:center; font-size:13px; color:var(--muted); }
+.board-day { padding:6px; min-height:100px; background:#12151a; }
+.board-day[data-muted=true] { background:#0e1014; color:#676d79; }
+.board-day[aria-current] { background:#211c14; }
+.board-date { width:28px; height:28px; border-radius:50%; font-size:13px; display:grid; place-items:center; }
+.board-day[aria-current] .board-date { color:#211600; background:var(--accent); font-weight:700; }
+button.board-date:hover { box-shadow:inset 0 0 0 1px var(--accent); }
+.board-date span { display:none; }
+.board-event { width:100%; text-align:left; display:block; border-radius:5px; margin-top:4px; padding:5px 7px; background:#22304a; border-left:3px solid #91b6ff; color:#bad1ff; font-size:12px; }
+.board-event.movie { background:#3c2e17; border-color:var(--accent); color:#ffd48a; }
+.board-event strong,.board-event span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.board-event strong { font-size:13px; color:white; font-weight:600; }
+.board-event:hover { filter:brightness(1.3); }
+.board-more { font-size:12px; padding:5px; color:var(--accent); }
+@media(max-width:760px) {
+  .board-weekday { padding:8px 0; font-size:12px; }
+  .board-day { padding:4px 0; min-height:63px; text-align:center; }
+  .board-date { margin:auto; }
+  .board-event,.board-more { display:none; }
+  button.board-date { width:100%; height:55px; border-radius:8px; font-weight:700; background:#242b38; }
+  .board-date span { display:block; font-size:11px; background:#91b6ff; color:#101216; border-radius:10px; min-width:20px; padding:1px 4px; }
+  .board-day[aria-current] .board-date span { background:#211600; color:var(--accent); }
+}
+.board-key { display:flex; align-items:center; gap:18px; font-size:13px; color:var(--muted); margin-top:14px; }
+.board-key span { display:flex; gap:7px; align-items:center; }
+.board-key span:before { content:""; width:8px; height:8px; background:#91b6ff; border-radius:2px; }
+.board-key span+span:before { background:var(--accent); }
+.board-key button { margin-left:auto; color:var(--accent); font-weight:600; }
+.board-key small { display:none; }
+.release-agenda { scroll-margin-top:16px; }
+@media(max-width:760px) {
+  .board-key span { display:none; }
+  .board-key small { display:block; font-size:12px; }
+}

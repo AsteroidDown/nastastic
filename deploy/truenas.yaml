@@ -1,0 +1,29 @@
+# TrueNAS 25.10 Custom App. Replace /mnt/POOL and the public origin before use.
+services:
+  nastastic:
+    build:
+      context: /mnt/POOL/nastastic/source
+    restart: unless-stopped
+    env_file:
+      - /mnt/POOL/nastastic/private/website.env
+    environment:
+      WEB_HOST: "0.0.0.0"
+      WEB_PORT: "3000"
+      WEB_ORIGIN: "https://requests.example.com"
+    volumes:
+      - /mnt/POOL/nastastic/data:/app/.data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    depends_on: [nastastic]
+    env_file:
+      - /mnt/POOL/nastastic/private/tunnel.env
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]

@@ -1,0 +1,142 @@
+import { useRef, useState } from "react";
+import { Button } from "@locus-ui/components";
+import { Check, ChevronLeft, ChevronRight, CircleCheck, Film, Info, Play, Plus, Sparkles, Star, Tv } from "lucide-react";
+import type { Media } from "../src/web/types";
+
+type Open = (media: Media, request?: boolean) => void;
+type BrowserProps = { items: Media[]; open: Open; requested: Set<string> };
+
+export function Poster({ media }: { media: Media }) {
+  const [failed, setFailed] = useState<string>();
+  if (media.poster && failed !== media.poster) return <img src={media.poster} loading="lazy" alt="" onError={() => setFailed(media.poster)} />;
+  return <span className="poster-fallback"><Film />{media.title}</span>;
+}
+
+export function Watch({ url }: { url: string }) {
+  return <a className="button primary watch" target="_blank" rel="noreferrer" href={url}>
+    <span><Play fill="currentColor"/>Watch on Plex</span>
+  </a>;
+}
+
+export function Metadata({ media }: { media: Media }) {
+  const minutes = media.runtime ?? 0;
+  const seasons = media.seasonCount ?? media.seasons?.length;
+  const duration = media.kind === "show" && seasons
+    ? seasons + (seasons === 1 ? " season" : " seasons")
+    : minutes > 0 && (minutes >= 60 ? Math.floor(minutes / 60) + "h " : "") + minutes % 60 + "m";
+  return <div className="meta">
+    {Boolean(media.rating) && <span className="rating"><Star size={16} fill="currentColor" />{media.rating?.toFixed(1)}</span>}
+    {media.year > 0 && <span>{media.year}</span>}
+    {duration && <span>{duration}</span>}
+    {media.episodeCount !== undefined && <span>{media.episodeCount} {media.episodeCount === 1 ? "episode" : "episodes"}</span>}
+    {Boolean(media.genres?.length) && <span>{media.genres?.slice(0, 2).join(", ")}</span>}
+  </div>;
+}
+
+export function Spotlight({ items, open, requested }: BrowserProps) {
+  const [index, setIndex] = useState(0);
+  const media = items[index] ?? items[0];
+  const change = (delta: number) => setIndex((index + delta + items.length) % items.length);
+  const managed = media.inLibrary && media.kind === "movie";
+  const sent = requested.has(media.id);
+  return <section className="hero" aria-label="Featured titles">
+    {media.backdrop && <img key={media.id} className="scene" src={media.backdrop} alt="" fetchPriority="high"
+      onError={e => { e.currentTarget.hidden = true; }} />}
+    <div className="feature" aria-live="polite">
+      {!media.plexKey && <div className="eyebrow"><Sparkles size={16}/> Featured {media.kind === "movie" ? "movie" : "series"}</div>}
+      <h1>{media.title}</h1>
+      <Metadata media={media} />
+      {media.overview && <p>{media.overview}</p>}
+      <div className="actions">
+        {media.plexUrl ? <Watch url={media.plexUrl}/> : managed ? <span className="known"><CircleCheck size={18}/> In Radarr</span> :
+          <Button className="primary" onClick={() => open(media, true)}>
+            {sent ? <><Check/> Requested</> : <><Plus/> Request</>}
+          </Button>}
+        <Button className="secondary" onClick={() => open(media)}><Info/> More Info</Button>
+      </div>
+    </div>
+    {items.length > 1 && <>
+      <div className="dots">{items.map((item, i) =>
+        <button key={item.id} aria-label={"Show " + item.title} aria-current={index === i} onClick={() => setIndex(i)} />)}
+      </div>
+      <div className="arrows">
+        <button aria-label="Previous featured title" onClick={() => change(-1)}><ChevronLeft/></button>
+        <button aria-label="Next featured title" onClick={() => change(1)}><ChevronRight/></button>
+      </div>
+    </>}
+  </section>;
+}
+
+function Grid({ items, open, requested, row = false }: BrowserProps & { row?: boolean }) {
+  return <div className={row ? "grid rail" : "grid"}>
+    {items.map(media => {
+      const series = media.kind === "show";
+      const managed = media.inLibrary && !series;
+      const sent = requested.has(media.id);
+      return <article key={media.plexKey ?? media.id} className="card">
+        <button className="details" onClick={() => open(media)}>
+          <span className="poster">
+            <Poster media={media}/>
+            <span className="kind">{series ? <Tv/> : <Film/>}{series ? "TV" : "Movie"}</span>
+          </span>
+          <strong>{media.title}</strong>
+          <span className="subtitle">{[media.year || "", media.genres?.[0]].filter(Boolean).join(" · ")}</span>
+        </button>
+        {media.plexUrl ? <a href={media.plexUrl} target="_blank" rel="noreferrer" className="quick watch"
+          aria-label={"Watch " + media.title + " on Plex"} title="Watch on Plex">
+          <Play fill="currentColor"/>
+        </a> : <button className={"quick" + (managed || sent ? " added" : "")}
+          aria-label={(managed || sent ? "View status for " : "Request ") + media.title}
+          onClick={() => open(media, !managed && !sent)}>
+          {managed || sent ? <Check/> : <Plus/>}
+        </button>}
+      </article>;
+    })}
+  </div>;
+}
+
+const pageSize = 48;
+
+export function PagedGrid({ items, ...props }: BrowserProps) {
+  const [page, setPage] = useState(1);
+  const total = Math.ceil(items.length / pageSize);
+  const current = Math.min(page, total);
+  function go(next: number) {
+    setPage(next);
+    window.scrollTo(0, 0);
+  }
+  return <>
+    <Grid items={items.slice((current - 1) * pageSize, current * pageSize)} {...props}/>
+    {total > 1 && <div className="pager">
+      <Button className="secondary" disabled={current === 1} onClick={() => go(current - 1)} aria-label="Previous page"><ChevronLeft/></Button>
+      <span aria-live="polite">Page {current} of {total}</span>
+      <Button className="secondary" disabled={current === total} onClick={() => go(current + 1)} aria-label="Next page"><ChevronRight/></Button>
+    </div>}
+  </>;
+}
+
+export function Shelf({ title, icon, onView, ...props }: BrowserProps & {
+  title: string; icon: React.ReactNode; onView: () => void;
+}) {
+  const section = useRef<HTMLElement>(null);
+  function scroll(direction: number) {
+    const rail = section.current?.querySelector(".rail");
+    if (!rail) return;
+    const end = rail.scrollWidth - rail.clientWidth;
+    const step = rail.clientWidth + parseFloat(getComputedStyle(rail).columnGap);
+    const wrap = direction < 0 ? rail.scrollLeft <= 1 : rail.scrollLeft >= end - 1;
+    rail.scrollTo({ left: wrap ? (direction < 0 ? end : 0) : rail.scrollLeft + direction * step });
+  }
+  if (!props.items.length) return null;
+  return <section ref={section} className="shelf">
+    <div className="section-heading">
+      <h2>{icon}{title}</h2>
+      <button className="view" onClick={onView}>View all <ChevronRight size={16}/></button>
+      {props.items.length > 6 && <div className="arrows">
+        <button aria-label={"Previous " + title} onClick={() => scroll(-1)}><ChevronLeft/></button>
+        <button aria-label={"Next " + title} onClick={() => scroll(1)}><ChevronRight/></button>
+      </div>}
+    </div>
+    <Grid {...props} items={props.items.slice(0, 24)} row />
+  </section>;
+}
