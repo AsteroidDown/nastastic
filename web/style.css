@@ -125,8 +125,6 @@ main.wrap { margin-block: clamp(22px, 2.1vw, 38px) 64px; min-height: 70vh; }
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  display: flex;
-  align-items: flex-start;
   min-height: clamp(388px, 30vw, 490px);
   background: #14161a;
   border-radius: 20px;
@@ -150,7 +148,10 @@ main.wrap { margin-block: clamp(22px, 2.1vw, 38px) 64px; min-height: 70vh; }
               linear-gradient(0deg, #090a0dc4, transparent 34%);
   z-index: -1;
 }
-.feature { padding: 4.1% 0 42px 4.1%; width: 49%; }
+/* The tallest slide sizes the banner without adding gaps inside shorter slides. */
+.feature-stack { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.feature[inert] { visibility: hidden; }
+.feature { grid-area: 1 / 1; padding: 4.1% 0 42px 4.1%; width: 49%; }
 .eyebrow { font-size: 12px; line-height: 1.2; gap: 8px; letter-spacing: .135em; color: var(--accent); text-transform: uppercase; font-weight: 750; }
 .hero h1 {
   font-size: clamp(44px, 4.4vw, 78px);
@@ -166,7 +167,6 @@ main.wrap { margin-block: clamp(22px, 2.1vw, 38px) 64px; min-height: 70vh; }
 .meta > span + span::before { content: ""; width: 4px; height: 4px; background: #ffffff80; border-radius: 50%; }
 .meta .rating { gap: 5px; color: #ffcc4d; font-weight: 680; }
 .feature p {
-  min-height: 3lh;
   margin: 18px 0 26px;
   max-width: 485px;
   font-size: clamp(15px, 1.12vw, 18px);
@@ -175,7 +175,7 @@ main.wrap { margin-block: clamp(22px, 2.1vw, 38px) 64px; min-height: 70vh; }
 }
 .feature .actions { margin-top: 26px; }
 .hero h1, .feature p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.hero h1 { min-height: 2lh; -webkit-line-clamp: 2; }
+.hero h1 { -webkit-line-clamp: 2; }
 .dots, .hero .arrows { position: absolute; bottom: 24px; height: 38px; }
 .dots { left: 50%; transform: translateX(-50%); }
 .dots button { padding: 9px 4px; }

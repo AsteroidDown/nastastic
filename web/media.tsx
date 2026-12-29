@@ -65,25 +65,29 @@ export function Spotlight({ items, open, requested, autoplay, stopAutoplay }: Br
     return () => document.removeEventListener("visibilitychange", update);
   }, [autoplay, hovered, index, media.id, items.length]);
   const change = (delta: number) => setIndex((index + delta + items.length) % items.length);
-  const managed = media.inLibrary && media.kind === "movie";
-  const sent = requested.has(media.id);
   return <section className="hero" aria-label="Recently added titles" onClickCapture={stopAutoplay}
     onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }}
     onPointerLeave={() => setHovered(false)}>
     {media.backdrop && <img key={media.id} className="scene" src={media.backdrop} alt="" fetchPriority="high"
       onError={e => { e.currentTarget.hidden = true; }} />}
-    <div className="feature" aria-live={autoplay ? "off" : "polite"}>
-      <div className="eyebrow"><Sparkles size={16}/> Recently Added</div>
-      <h1>{media.title}</h1>
-      <Metadata media={media} />
-      <p>{media.overview}</p>
-      <div className="actions">
-        {media.plexUrl ? <Watch url={media.plexUrl}/> : managed ? <span className="known"><CircleCheck size={18}/> In Radarr</span> :
-          <Button className="primary" onClick={() => open(media, true)}>
-            {sent ? <><Check/> Requested</> : <><Plus/> Request</>}
-          </Button>}
-        <Button className="secondary" onClick={() => open(media)}><Info/> More Info</Button>
-      </div>
+    <div className="feature-stack" aria-live={autoplay ? "off" : "polite"}>
+      {items.map((media, i) => {
+        const managed = media.inLibrary && media.kind === "movie";
+        const sent = requested.has(media.id);
+        return <div key={media.id} className="feature" inert={i !== index}>
+          <div className="eyebrow"><Sparkles size={16}/> Recently Added</div>
+          <h1>{media.title}</h1>
+          <Metadata media={media} />
+          {media.overview && <p>{media.overview}</p>}
+          <div className="actions">
+            {media.plexUrl ? <Watch url={media.plexUrl}/> : managed ? <span className="known"><CircleCheck size={18}/> In Radarr</span> :
+              <Button className="primary" onClick={() => open(media, true)}>
+                {sent ? <><Check/> Requested</> : <><Plus/> Request</>}
+              </Button>}
+            <Button className="secondary" onClick={() => open(media)}><Info/> More Info</Button>
+          </div>
+        </div>;
+      })}
     </div>
     {items.length > 1 && <>
       <div className="dots">{items.map((item, i) =>
