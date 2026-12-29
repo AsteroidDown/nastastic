@@ -41,8 +41,23 @@ jobs:
           echo "IMAGE=$image" >> "$GITHUB_ENV"
           docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:$GITHUB_SHA" .
           docker run -d --name smoke -e WEB_HOST=0.0.0.0 -e WEB_MODE=demo -p 127.0.0.1:3000:3000 "$image:$GITHUB_SHA"
-          curl -fsS --retry 6 --retry-connrefused http://127.0.0.1:3000/api/session | grep -q '"mode":"demo"'
-          docker stop smoke
+          trap 'docker rm -f smoke >/dev/null || true' EXIT
+          # Docker can accept a connection before Node starts listening.
+          for attempt in {1..20}; do
+            if response=$(curl -fsS --max-time 3 http://127.0.0.1:3000/api/session); then
+              if grep -q '"mode":"demo"' <<< "$response"; then
+                echo "Demo session ready on attempt $attempt"
+                exit 0
+              fi
+              echo "::error::Unexpected response from /api/session"
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' smoke)" != true ]; then break; fi
+            sleep 1
+          done
+          echo "::error::NAStastic failed its startup check"
+          docker logs --tail 80 smoke
+          exit 1
       - name: Publish versioned and stable images
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
