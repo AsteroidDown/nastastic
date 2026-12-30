@@ -198,3 +198,83 @@ test("episode requests search only the chosen Sonarr episode without changing se
   await catalog.request({id:"show:42",season:2,episode:2,quality:"1080p"},[2]);
   assert.deepEqual(searches,["12"]);
 });
+
+test("live transfers separate movie and TV IDs, scope picks and count a pack once", async t => {
+  const transfers = createLiveCatalog(config).transfers!;
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    calls.push(url.hostname);
+    assert.equal(url.pathname,"/api/v3/queue");
+    const row = {status:"downloading", size:100, sizeleft:25, timeleft:"00:01:25", downloadId:"private"};
+    const episode = (n:number)=>({...row, series:show, episode:{seasonNumber:1,episodeNumber:n}});
+    const records = url.hostname === "radarr.test" ? [{...row,movie}] : [
+      episode(1),episode(2),
+      {...episode(3), downloadId:"second", size:200, sizeleft:150, timeleft:"1.02:03:04"},
+      {...episode(4),trackedDownloadState:"importBlocked"}
+    ];
+    return Response.json({records,totalRecords:records.length});
+  });
+  const entries = [request("movie"),request("show",1,2,3)];
+  const results = await transfers(entries);
+  assert.equal(results.get("movie")?.percent,75);
+  assert.equal(results.get("movie")?.etaSeconds,85);
+  assert.equal(results.get("show")?.stage,"downloading");
+  assert.equal(results.get("show")?.percent,Math.floor(12500/300));
+  assert.equal(results.get("show")?.etaSeconds,93784);
+  assert.doesNotMatch(JSON.stringify([...results]),/private|secret|radarr.test/);
+  await transfers(entries);
+  assert.equal(calls.length,2);
+  assert.ok(entries.every(e=>!("transfer" in e.job)));
+});
+
+function request(kind:"movie"|"show", ...numbers:number[]) {
+  const id = kind+":42";
+  return {
+    job: {id:kind, media:{id,kind,title:"Test",year:2024}, selection:{id,quality:"HD"},
+      createdAt:"2026-01-01",status:"found" as const,message:"Queued"},
+    expected:numbers.map(n=>[1,n] as [number,number])
+  };
+}
+
+test("empty queue requires files for every requested episode before awaiting Plex", async t => {
+  t.mock.method(globalThis,"fetch",async (url: URL)=>{
+    switch (url.pathname) {
+      case "/api/v3/queue": return Response.json({records:[],totalRecords:0});
+      case "/api/v3/movie": return Response.json([{tmdbId:42,hasFile:true}]);
+      case "/api/v3/series": return Response.json([{tvdbId:42,id:9}]);
+      case "/api/v3/episode": return Response.json([{seasonNumber:1,episodeNumber:2,hasFile:true}]);
+      default: throw Error("unexpected request");
+    }
+  });
+  const transfers = createLiveCatalog(config).transfers!;
+  const result = await transfers([request("movie"),request("show",1,2)]);
+  assert.equal(result.get("movie")?.stage,"awaiting_plex");
+  assert.equal(result.has("show"),false);
+  assert.equal((await transfers([request("show",2)])).get("show")?.stage,"awaiting_plex");
+  const complete = request("movie");
+  assert.equal((await transfers([{job:{...complete.job,status:"complete"}}])).size,0);
+});
+
+test("queue failures are isolated and import errors hide service details",async t=>{
+  t.mock.method(globalThis,"fetch",async (url:URL)=>{
+    if (url.hostname === "radarr.test") return new Response("",{status:503});
+    return Response.json({totalRecords:1,records:[{
+      series:show,episode:{seasonNumber:1,episodeNumber:2},status:"completed",
+      trackedDownloadState:"importBlocked",statusMessages:[{messages:["Permission denied /private/movies"]}]
+    }]});
+  });
+  const result = await createLiveCatalog(config).transfers!([request("movie"),request("show",2)]);
+  assert.equal(result.get("movie")?.stage,"unavailable");
+  assert.equal(result.get("show")?.stage,"import_failed");
+  assert.match(result.get("show")!.message,/access/);
+  assert.doesNotMatch(JSON.stringify([...result]),/private/);
+});
+
+test("queued, importing, paused and unknown estimates", async ()=>{
+  const {summarize} = await import("../src/web/transfers.js");
+  assert.equal(summarize([{status:"queued"}])?.stage,"queued");
+  assert.equal(summarize([{status:"completed",trackedDownloadState:"importPending"}])?.stage,"importing");
+  assert.equal(summarize([{status:"paused"}])?.stage,"paused");
+  assert.equal(summarize([{status:"downloading",size:0,sizeleft:0}])?.percent,undefined);
+  assert.equal(summarize([{status:"downloading",timeleft:"00:05:00"},{status:"queued"}])?.etaSeconds,undefined);
+});

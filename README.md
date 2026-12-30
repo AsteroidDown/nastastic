@@ -55,6 +55,8 @@ Start typing to see **On Plex** matches from your current library immediately. *
 
 ## Live request history
 
+While Requests is open in live mode, the page checks Radarr and Sonarr roughly every eight seconds. Progress reflects the bytes in remaining downloads for the selected movie or episodes. Season packs count once. The ETA uses the longest remaining estimate and is unavailable if any pending download lacks an estimate. Episode counts show what is already available on Plex. Short stages such as importing may pass between refreshes. Import errors show a summary without private paths or release names.
+
 Keep the writable `.data` volume private and mounted across upgrades. It holds encrypted login records and request history grouped by Plex server. Signed-in members can see submitted website requests including the requester's Plex display name, selection, dates and status. Drafts remain private. New Discord requests appear in All requests with the Discord display name and source. My requests uses Plex account IDs only. No older Discord messages are imported. Use the same private, writable REQUEST_ALERT_DIR mount on both apps. The website reads bot events during authenticated shared history refreshes and removes them after saving. This never triggers a second search or a private Discord alert.
 
 Requests opens on active items across all members, falling back to the full list if none are active. My requests applies the same default to your account. Completion is recorded when a viewer's Plex inventory first confirms the movie or every requested episode during a history refresh. The completion time is the observation time. A restart during a search marks it interrupted without automatically submitting it again.

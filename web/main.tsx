@@ -362,7 +362,7 @@ function Library({
       } catch {
         if (!disposed) setJobsError(true);
       }
-      if (!disposed) timer = window.setTimeout(refresh, running ? 1600 : 30000);
+      if (!disposed) timer = window.setTimeout(refresh, running ? 1600 : requests && session.mode === "live" ? 8000 : 30000);
     }
     refresh();
     return () => {

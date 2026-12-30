@@ -21,30 +21,57 @@ const labels: Record<Job["status"], string> = {
   failed: "Request failed",
   search_failed: "Search failed",
   found: "Queued",
-  already_exists: "Awaiting Plex",
+  already_exists: "Already managed",
   partial: "Partially queued",
   manual_options: "Needs review",
   unreleased: "Awaiting release",
   not_found: "No release found"
 };
 
+const transferLabels: Record<NonNullable<Job["transfer"]>["stage"], string> = {
+  queued: "Queued",
+  downloading: "Downloading",
+  paused: "Paused",
+  importing: "Importing",
+  awaiting_plex: "Awaiting Plex",
+  import_failed: "Import failed",
+  download_failed: "Download failed",
+  unavailable: "Checking status"
+};
+
+function formatEta(seconds?: number) {
+  if (!seconds) return "ETA unavailable";
+  if (seconds < 60) return "ETA " + seconds + "s";
+  const minutes = Math.floor(seconds/60);
+  if (minutes < 60) return "ETA " + minutes + "m" + (seconds%60 ? " " + seconds%60 + "s" : "");
+  const hours = Math.floor(minutes/60);
+  return "ETA " + hours + "h" + (minutes%60 ? " " + minutes%60 + "m" : "");
+}
+
 export function active(job: Job) {
+  if (job.transfer) return true;
   return ["searching", "found", "already_exists", "unreleased"].includes(job.status);
 }
 
 function Status({ job, demo }: { job: Job; demo: boolean }) {
   const { season, quality } = job.selection;
+  const live = job.transfer;
+  const meter = live?.stage === "downloading" || live?.stage === "paused";
   const color = job.status === "complete" ? "success" :
-    ["failed", "search_failed", "interrupted"].includes(job.status) ? "danger" : "primary";
+    live?.stage.endsWith("_failed") || ["failed", "search_failed", "interrupted"].includes(job.status) ? "danger" : "primary";
   return <div className="status">
-    <Badge variant="muted" color={color} className="state">{demo && job.status === "found" ? "Simulated" : labels[job.status]}</Badge>
+    <Badge variant="muted" color={color} className="state">{live ? transferLabels[live.stage] : demo && job.status === "found" ? "Simulated" : labels[job.status]}</Badge>
     <span>{season && scope(season, job.selection.episode, job.selection.picks) + " · "}
       {job.media.kind === "show" && job.media.inLibrary && !demo ? "Existing profile" : quality}
     </span>
-    <p>{job.message}</p>
+    {meter ? <>
+      {live.stage === "downloading" && <p>{live.message && live.message+" · "}{formatEta(live.etaSeconds)}</p>}
+      {live.percent !== undefined && <RequestProgress label={job.media.title+" download"} ready={0} total={100} fraction={live.percent}/>}
+    </> : <p>{live?.message ?? job.message}</p>}
+    {live && job.status === "partial" && <p>{job.message}</p>}
     {job.availability && <>
       <span>{job.availability.ready} of {job.availability.total} requested episodes available</span>
-      <RequestProgress label={job.media.title} {...job.availability}/>
+      {!meter && <RequestProgress label={job.media.title} {...job.availability}/>}
     </>}
   </div>;
 }

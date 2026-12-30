@@ -1,3 +1,4 @@
+import { createTransfers } from "./transfers.js";
 import { rankResults } from "./search.js";
 import { tvdbSeries } from "./tvdb.js";
 import { RadarrClient, type RadarrMovieLookup, type RadarrSearchResult } from "../arr/radarr.js";
@@ -152,6 +153,7 @@ export function createLiveCatalog(config = loadMediaConfig()): Catalog {
   }
 
   return {
+    transfers: createTransfers(config),
     qualities: { movie: [...quality.movie.keys()], show: [...quality.show.keys()] },
     resolve,
     discover,

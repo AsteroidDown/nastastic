@@ -35,7 +35,15 @@ export type Outcome = {
   message: string;
 };
 
+export type Transfer = {
+  stage: "queued" | "downloading" | "importing" | "awaiting_plex" | "import_failed" | "download_failed" | "paused" | "unavailable";
+  message: string;
+  percent?: number;
+  etaSeconds?: number;
+};
+
 export type Catalog = {
+  transfers?(entries: {job: Job; expected?: [number, number, number?][]}[]): Promise<Map<string, Transfer>>;
   qualities: Record<Kind, string[]>; // default first
   search(query: string): Promise<Media[]>;
   discover?(query: string, kind?: Kind): Promise<SearchResponse>;
@@ -54,6 +62,7 @@ export type Job = {
   mine?: boolean;
   requester?: string;
   completedAt?: string;
+  transfer?: Transfer;
   availability?: { ready:number; total:number };
   status: "searching" | "complete" | "interrupted" | "failed" | Outcome["status"];
   message: string;

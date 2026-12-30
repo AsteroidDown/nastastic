@@ -474,8 +474,9 @@ export function createWebServer(options: Options): Server {
         }
         const entries = shared ? jobs : jobs.filter(entry => entry.owner === owner);
         const progress = viewer ? await reconcile(entries, viewer, entry=>store?.save(entry), options.lookup) : undefined;
+        const transfers = shared ? await catalog?.transfers?.(entries) : undefined;
         return json(response, 200, entries.map(({job,owner:requesterId}) => ({
-          ...job, ...(shared && {mine:requesterId === owner}), availability:progress?.get(job.id)
+          ...job, ...(shared && {mine:requesterId === owner, transfer:transfers?.get(job.id)}), availability:progress?.get(job.id)
         })));
       }
       if (route === "POST /api/requests" && body) {
