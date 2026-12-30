@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "@locus-ui/components";
+import { Button, Callout, SegmentedControl } from "@locus-ui/components";
 import { CalendarDays, ChevronLeft, ChevronRight, Film, List, Tv, LoaderCircle, X } from "lucide-react";
 import type { Episode, Media } from "../src/web/types";
 import { schedule } from "./api";
@@ -159,14 +159,13 @@ export function ReleaseCalendar({items,open}:{items:Media[];open:Open}) {
   return <section className="release-calendar">
     <div className="release-heading">
       <div><h1>Calendar</h1><p>{display(today,{month:"short",day:"numeric"})} – {display(key(last),{dateStyle:"medium"})}</p></div>
-      {!mobile && <div className="release-filters view-choice" role="group" aria-label="Calendar view">
-        <Button aria-pressed={!full} onClick={()=>view(false)}><List/>List</Button>
-        <Button aria-pressed={full} onClick={()=>view(true)}><CalendarDays/>Month</Button>
-      </div>}
-      <div className="release-filters" role="group" aria-label="Release type">
-        {["All","Movies","TV Shows"].map(label=><Button key={label} aria-pressed={filter===label}
-          onClick={()=>setFilter(label)}>{label}</Button>)}
-      </div>
+      {!mobile && <SegmentedControl.Root variant="muted" className="release-filters view-choice" aria-label="Calendar view" value={full?"month":"list"} onValueChange={value=>view(value==="month")}>
+        <SegmentedControl.Item value="list" icon={<List/>}>List</SegmentedControl.Item>
+        <SegmentedControl.Item value="month" icon={<CalendarDays/>}>Month</SegmentedControl.Item>
+      </SegmentedControl.Root>}
+      <SegmentedControl.Root variant="muted" className="release-filters" aria-label="Release type" value={filter} onValueChange={setFilter}>
+        {["All","Movies","TV Shows"].map(label=><SegmentedControl.Item key={label} value={label}>{label}</SegmentedControl.Item>)}
+      </SegmentedControl.Root>
     </div>
     <div className={full?"release-full":"release-layout"}>
       {!mobile && <Month today={today} end={end} byDay={byDay} selected={selected} full={full} open={open}
@@ -178,16 +177,19 @@ export function ReleaseCalendar({items,open}:{items:Media[];open:Open}) {
       {full && <div className="board-key">
         <span>TV episode</span><span>Movie</span>
         <small>Tap a release count to list that day’s releases.</small>
-        <button onClick={()=>{setOffset(0);select("");}}>Today</button>
+        <Button variant="clear" onClick={()=>{setOffset(0);select("");}}>Today</Button>
       </div>}
       <div className="release-agenda">
         {pending>0 && <p role="status"><LoaderCircle className="loading" size={16}/>Checking {pending} {pending===1?"show":"shows"}…</p>}
-        {failed>0 && <p>Couldn’t load {failed} {failed===1?"schedule":"schedules"}. <button onClick={()=>setRetry(retry+1)}>Retry</button></p>}
+        {failed>0 && <Callout.Root variant="muted" severity="warning" announcement="polite">
+          Couldn’t load {failed} {failed===1?"schedule":"schedules"}.
+          <Callout.Action onClick={()=>setRetry(retry+1)}>Retry</Callout.Action>
+        </Callout.Root>}
         {unmatched>0 && <p>{unmatched} {unmatched===1?"show has":"shows have"} no TVDB match.</p>}
         {full && !pending && !releases.some(r=>r.day.startsWith(monthKey)) &&
           <p>No matching releases this month.</p>}
         {!full && <>
-        {selected && <Button className="secondary" onClick={()=>select("")}>{display(selected,{dateStyle:"medium"})}<X size={15}/></Button>}
+        {selected && <Button variant="outlined" className="secondary" onClick={()=>select("")}>{display(selected,{dateStyle:"medium"})}<X size={15}/></Button>}
         {!pending && !visible.length && <div className="empty"><CalendarDays/><h2>No scheduled releases</h2>
           {selected?"Choose another date or clear the date filter.":"No matching release dates in your Plex library for this period."}</div>}
         {visible.map(({media,episode,day},i)=>{

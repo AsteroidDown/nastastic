@@ -1,5 +1,6 @@
+import { Hint, SeasonActions } from "./ui";
 import { useEffect, useState } from "react";
-import { Accordion, Badge, Button, Panel, ProgressBar } from "@locus-ui/components";
+import { Accordion, Badge, Button, Panel, ProgressBar, SegmentedControl } from "@locus-ui/components";
 import { ArrowDownToLine, Check, CircleAlert, CircleCheck, Film, LoaderCircle, Package, Pause, Play, RotateCcw, Search, X } from "lucide-react";
 import type { Episode, TitleInfo } from "../src/web/types";
 import "./downloads.css";
@@ -44,16 +45,15 @@ function TransferStatus({transfer, label}:{transfer:Transfer; label:string}) {
     const {percent,seconds} = transfer;
     return <div className="transfer">
       <div><ArrowDownToLine size={15}/>Downloading <strong>{percent}%</strong></div>
-      <div role="progressbar" aria-label={label} aria-valuenow={percent}>
-        <ProgressBar.Root value={percent/100}/>
-      </div>
+      <ProgressBar.Root aria-label={label} value={percent/100}/>
       <small>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")} remaining</small>
     </div>;
   }
   const Icon = {Searching:LoaderCircle,Importing:Package,Available:CircleCheck,Failed:CircleAlert,Requested:Check,Missing:CircleAlert}[state];
-  return <span className="transfer-state" data-stage={state}>
+  const color = {Searching:"gray", Importing:"info", Available:"success", Failed:"danger", Requested:"primary", Missing:"gray"} as const;
+  return <Badge variant="muted" color={color[state]} className="transfer-state">
     <Icon size={17} className={state==="Searching" ? "loading" : undefined}/>{state}
-  </span>;
+  </Badge>;
 }
 
 export function SeasonRetry({season, count, disabled, onRetry}:{
@@ -61,8 +61,8 @@ export function SeasonRetry({season, count, disabled, onRetry}:{
 }) {
   if (!count) return null;
   const label = "Search again for "+count+" missing or failed episode"+(count===1?"":"s")+" in Season "+season;
-  return <Button className="secondary season-retry" disabled={disabled} aria-label={label} title={label}
-    onClick={onRetry}><Search size={15}/>Search again ({count})</Button>;
+  return <Hint label={label}><Button variant="outlined" className="secondary season-retry" disabled={disabled} aria-label={label}
+    onClick={onRetry}><Search size={15}/>Search again ({count})</Button></Hint>;
 }
 
 function summarize(transfers:Transfer[]) {
@@ -77,8 +77,8 @@ function summarize(transfers:Transfer[]) {
 
 export function RequestProgress({label,ready,total,fraction=0}:{label:string;ready:number;total:number;fraction?:number}) {
   const value = Math.round((ready+fraction)*100/total);
-  return <div className="request-meter" role="progressbar" aria-label={label+" progress"} aria-valuenow={value}>
-    <ProgressBar.Root>
+  return <div className="request-meter">
+    <ProgressBar.Root aria-label={label+" progress"}>
       <ProgressBar.Fill value={ready/total} className="ready-fill"/>
       <ProgressBar.Fill value={fraction/total}/>
     </ProgressBar.Root>
@@ -103,9 +103,9 @@ export function RequestPreview({label,picks,elapsed,movie}:{
   </>;
 }
 
-function PreviewSeason({season, rows, elapsed, pack, open, toggle, retries, retry}:{
+function previewSeasonItem({season, rows, elapsed, pack, open, expand, retries, retry}:{
   retries:Record<string,number>; retry:(keys:string[])=>void;
-  season:number; rows:Episode[]; elapsed:number; pack:boolean; open:boolean; toggle:()=>void;
+  season:number; rows:Episode[]; elapsed:number; pack:boolean; open:boolean; expand:()=>void;
 }) {
   const shared = pack ? progress(42,180,elapsed) : undefined;
   const key = (episode:Episode) => season + ":" + episode.number;
@@ -118,43 +118,40 @@ function PreviewSeason({season, rows, elapsed, pack, open, toggle, retries, retr
   });
   const retryable = new Set(rows.filter((_,i)=>["Failed","Missing"].includes(transfers[i].state)).map(key));
   const {total,ready,active,fraction,percent,summary} = summarize(transfers);
-  return <div className="season-block">
-    <SeasonRetry season={season} count={retryable.size} onRetry={()=>{
-      retry([...retryable]);
-      if (!open) toggle();
-    }}/>
-    <Accordion.Root variant="clear" value={open ? String(season) : ""} onValueChange={toggle}>
-      <Accordion.Item value={String(season)}>
-        <Accordion.Header aria-expanded={open}>
-          <strong>Season {season}</strong>
-          <span className="season-total">{ready} of {total} available</span>
-          <span className="season-meter" role="progressbar" aria-label={"Season "+season+" progress"}
-            aria-valuenow={percent} aria-valuetext={summary} title={summary}>
-            <ProgressBar.Root>
-              <ProgressBar.Fill value={ready/total} className="ready-fill"/>
-              <ProgressBar.Fill value={fraction/total}/>
-            </ProgressBar.Root>
-            <span className="season-status">{shared ? "Pack" : active+" active"} · {percent}%</span>
-          </span>
-        </Accordion.Header>
-        <Accordion.Content hidden={!open}>
-          {open && rows.map((e,i)=><div className="episode" key={e.number}>
-            <span/><EpisodeStill episode={e}/>
-            <div><strong>{e.title}</strong>
-              {e.airDate && <time>{e.airDate.slice(0,10)}</time>}
-              {e.overview && <p>{e.overview}</p>}
-            </div>
-            {retryable.has(key(e)) ?
-              <div className="transfer-retry">
-                <TransferStatus transfer={transfers[i]} label={e.title}/>
-                <Button className="secondary" aria-label={"Search again for Season "+season+" Episode "+e.number}
-                  onClick={()=>retry([key(e)])}><Search/>Search again</Button>
-              </div> : <TransferStatus transfer={transfers[i]} label={e.title}/>}
-          </div>)}
-        </Accordion.Content>
-      </Accordion.Item>
-    </Accordion.Root>
-  </div>;
+  return <Accordion.Item key={season} className="season-block" value={String(season)}>
+    <Accordion.Header>
+      <strong>Season {season}</strong>
+      <span className="season-total">{ready} of {total} available</span>
+      <span className="season-meter" title={summary}>
+        <ProgressBar.Root aria-label={"Season "+season+" progress"} aria-valuetext={summary}>
+          <ProgressBar.Fill value={ready/total} className="ready-fill"/>
+          <ProgressBar.Fill value={fraction/total}/>
+        </ProgressBar.Root>
+        <span className="season-status">{shared ? "Pack" : active+" active"} · {percent}%</span>
+      </span>
+    </Accordion.Header>
+    <Accordion.Content hidden={!open}>
+      <SeasonActions>
+        <SeasonRetry season={season} count={retryable.size} onRetry={()=>{
+          retry([...retryable]);
+          if (!open) expand();
+        }}/>
+      </SeasonActions>
+      {open && rows.map((e,i)=><div className="episode" key={e.number}>
+        <span/><EpisodeStill episode={e}/>
+        <div><strong>{e.title}</strong>
+          {e.airDate && <time>{e.airDate.slice(0,10)}</time>}
+          {e.overview && <p>{e.overview}</p>}
+        </div>
+        {retryable.has(key(e)) ?
+          <div className="transfer-retry">
+            <TransferStatus transfer={transfers[i]} label={e.title}/>
+            <Button variant="outlined" className="secondary" aria-label={"Search again for Season "+season+" Episode "+e.number}
+              onClick={()=>retry([key(e)])}><Search/>Search again</Button>
+          </div> : <TransferStatus transfer={transfers[i]} label={e.title}/>}
+      </div>)}
+    </Accordion.Content>
+  </Accordion.Item>;
 }
 
 export function DownloadPreview({info,close}:{info:TitleInfo;close:()=>void}) {
@@ -167,7 +164,7 @@ export function DownloadPreview({info,close}:{info:TitleInfo;close:()=>void}) {
   }
   const [pack,setPack] = useState(false);
   const seasons = [...new Set(info.episodes.map(e=>e.season))].sort((a,b)=>b-a);
-  const [expanded,setExpanded] = useState([seasons[0]]);
+  const [expanded,setExpanded] = useState(seasons.slice(0,1).map(String));
   const show = info.media.kind==="show";
   useEffect(()=>{
     if(paused) return;
@@ -176,29 +173,35 @@ export function DownloadPreview({info,close}:{info:TitleInfo;close:()=>void}) {
   },[paused]);
   return <section className="download-preview" aria-label="Download preview">
     <Panel className="preview-controls">
-      <div><Badge className="preview-label">Preview</Badge><strong>Download progress</strong>
+      <div><Badge variant="muted" size="sm" className="preview-label">Preview</Badge><strong>Download progress</strong>
         <p>Simulated activity · No downloads will start</p>
       </div>
       <div className="actions">
-        {show && <div className="preview-mode" role="group" aria-label="Download type">
-          {["Episodes","Season pack"].map((name,i)=><Button key={name}
-            aria-pressed={pack===!!i} onClick={()=>{setPack(!!i);resetTimeline();}}>{name}</Button>)}
-        </div>}
-        <Button className="secondary" aria-label={paused?"Resume preview":"Pause preview"} onClick={()=>setPaused(!paused)}>{paused?<Play/>:<Pause/>}</Button>
-        <Button className="secondary" aria-label="Restart preview" onClick={()=>{resetTimeline();setPaused(false);}}><RotateCcw/></Button>
-        <Button className="secondary" onClick={close}><X/>Exit preview</Button>
+        {show && <SegmentedControl.Root variant="muted" className="preview-mode" aria-label="Download type" value={pack?"pack":"episodes"}
+          onValueChange={value=>{setPack(value==="pack");resetTimeline();}}>
+          <SegmentedControl.Item value="episodes">Episodes</SegmentedControl.Item>
+          <SegmentedControl.Item value="pack">Season pack</SegmentedControl.Item>
+        </SegmentedControl.Root>}
+        <Hint label={paused?"Resume preview":"Pause preview"}><Button variant="outlined" className="secondary" aria-label={paused?"Resume preview":"Pause preview"} onClick={()=>setPaused(!paused)}>{paused?<Play/>:<Pause/>}</Button></Hint>
+        <Hint label="Restart preview"><Button variant="outlined" className="secondary" aria-label="Restart preview" onClick={()=>{resetTimeline();setPaused(false);}}><RotateCcw/></Button></Hint>
+        <Button variant="outlined" className="secondary" onClick={close}><X/>Exit preview</Button>
       </div>
     </Panel>
     {show ? <>
       <div className="transfer-key"><span>Available</span><span>Downloading</span><span>Remaining</span></div>
-      {seasons.map(s=><PreviewSeason key={s} season={s} rows={info.episodes.filter(e=>e.season===s)}
-        retries={retries} retry={keys=>setRetries(prev=>{
-          const next = {...prev};
-          for (const key of keys) next[key] = elapsed;
-          return next;
-        })}
-        elapsed={elapsed} pack={pack} open={expanded.includes(s)}
-        toggle={()=>setExpanded(prev=>prev.includes(s)?prev.filter(n=>n!==s):[...prev,s])}/>)}
+      <Accordion.Root variant="clear" multiple value={expanded}
+        onValueChange={value=>setExpanded(Array.isArray(value) ? value : [])}>
+        {seasons.map(s=>previewSeasonItem({
+          season:s, rows:info.episodes.filter(e=>e.season===s), retries, elapsed, pack,
+          open:expanded.includes(String(s)),
+          expand:()=>setExpanded(prev=>[...prev,String(s)]),
+          retry:keys=>setRetries(prev=>{
+            const next = {...prev};
+            for (const key of keys) next[key] = elapsed;
+            return next;
+          })
+        }))}
+      </Accordion.Root>
     </> : <div className="movie-transfer"><strong>{info.media.title}</strong>
       <TransferStatus label={info.media.title} transfer={progress(47,210,elapsed)}/>
     </div>}

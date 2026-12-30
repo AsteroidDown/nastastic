@@ -1,5 +1,5 @@
 import "@fontsource-variable/inter/wght.css";
-import { Button, Input, Theme } from "@locus-ui/components";
+import { Button, Dropdown, Input, Theme, Callout, Link } from "@locus-ui/components";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { withAvailability } from "../src/web/search";
 import type { Draft, Job, Media, Selection, Session } from "../src/web/types";
+import { Loading, Hint } from "./ui";
 import * as api from "./api";
 import { ReleaseCalendar } from "./calendar";
 import { Collection, type CollectionOptions } from "./collection";
@@ -100,6 +101,7 @@ function SignIn({
             <div className="server-list">
               {servers.map(({ id, name }) => (
                 <Button
+                  variant="outlined"
                   className="secondary"
                   key={id}
                   onClick={() => select(id)}
@@ -136,7 +138,7 @@ function SignIn({
         ) : (
           <p>Sign in with a Plex account that has access to this server.</p>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && <Callout.Root variant="muted" severity="error" announcement="urgent">{error}</Callout.Root>}
         {(!choosing || error) && (
           <Button
             className="plex-login"
@@ -196,10 +198,10 @@ function App() {
   if (error)
     return (
       <div className="center">
-        {error}
-        <Button className="secondary" onClick={() => location.reload()}>
-          Retry
-        </Button>
+        <Callout.Root variant="muted" severity="error" announcement="urgent">
+          {error}
+          <Callout.Action onClick={() => location.reload()}>Retry</Callout.Action>
+        </Callout.Root>
       </div>
     );
   if (reason || (session && !session.authenticated)) {
@@ -254,7 +256,7 @@ function Library({
   const titleId = page.startsWith("title/") ? page.slice(6) : "";
   const [seed, setSeed] = useState<Media>();
   const input = useRef<HTMLInputElement>(null);
-  const menu = useRef<HTMLDetailsElement>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
   const query = search.trim();
   const searching = query !== "";
   const drafting = session.mode === "plex";
@@ -264,7 +266,7 @@ function Library({
   function reset() {
     setSearch("");
     setSeed(undefined);
-    menu.current?.removeAttribute("open");
+    setAccountOpen(false);
     window.scrollTo(0, 0);
   }
   function go(to: string) {
@@ -287,23 +289,16 @@ function Library({
         e.preventDefault();
         input.current?.focus();
       }
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         setSearch("");
-        menu.current?.removeAttribute("open");
         input.current?.blur();
       }
     }
-    function dismiss(e: MouseEvent) {
-      if (menu.current && !menu.current.contains(e.target as Node))
-        menu.current.open = false;
-    }
     window.addEventListener("hashchange", change);
     window.addEventListener("keydown", keydown);
-    document.addEventListener("click", dismiss);
     return () => {
       window.removeEventListener("hashchange", change);
       window.removeEventListener("keydown", keydown);
-      document.removeEventListener("click", dismiss);
     };
   }, []);
 
@@ -449,12 +444,12 @@ function Library({
     <>
       <header>
         <div className="wrap bar">
-          <a className="brand" href="#discover" onClick={reset}>
+          <Link className="brand" href="#discover" onClick={reset}>
             {brand}
-          </a>
+          </Link>
           <nav aria-label="Main">
             {navigation.map(([id, text, Icon]) => (
-              <a
+              <Link
                 key={id}
                 href={"#" + id}
                 onClick={reset}
@@ -469,10 +464,11 @@ function Library({
               >
                 <Icon />
                 {text}
-              </a>
+              </Link>
             ))}
           </nav>
           <Input.Root
+            variant="muted"
             ref={input}
             className="search"
             placeholder="Search movies & TV shows"
@@ -491,22 +487,25 @@ function Library({
             startSlot={<Search size={18} />}
             endSlot={
               search ? (
-                <button
-                  onClick={() => {
-                    setSearch("");
-                    input.current?.focus();
-                  }}
-                  aria-label="Clear search"
-                >
-                  <X size={16} />
-                </button>
+                <Hint label="Clear search">
+                  <Button
+                    className="clear-search"
+                    onClick={() => {
+                      setSearch("");
+                      input.current?.focus();
+                    }}
+                    aria-label="Clear search"
+                  >
+                    <X size={16} />
+                  </Button>
+                </Hint>
               ) : (
                 <kbd>/</kbd>
               )
             }
           />
-          <details className="account" ref={menu}>
-            <summary aria-label="Account">
+          <Dropdown.Root variant="outlined" open={accountOpen} onOpenChange={setAccountOpen}>
+            <Dropdown.Trigger className="account" aria-label="Account">
               {demo ? (
                 <img src="/avatar.svg" alt="" />
               ) : (
@@ -515,8 +514,8 @@ function Library({
                 </span>
               )}
               <ChevronDown size={16} />
-            </summary>
-            <div>
+            </Dropdown.Trigger>
+            <Dropdown.Content mode="custom" align="end" className="account-panel">
               <strong>{demo ? "Demo mode" : session.name}</strong>
               <p>
                 {demo
@@ -524,21 +523,21 @@ function Library({
                   : "Signed in with Plex"}
               </p>
               {!demo && (
-                <button onClick={logout}>
+                <Button variant="clear" onClick={logout}>
                   <LogOut size={16} />
                   Sign out
-                </button>
+                </Button>
               )}
-            </div>
-          </details>
+            </Dropdown.Content>
+          </Dropdown.Root>
         </div>
       </header>
       <main className="wrap">
         {jobsError && (
-          <p role="alert">Couldn’t refresh requests. Reconnecting…</p>
+          <Callout.Root variant="muted" severity="error" announcement="urgent">Couldn’t refresh requests. Reconnecting…</Callout.Root>
         )}
         {draftsError && (
-          <p role="alert">Couldn’t load requests. Reopen Requests to retry.</p>
+          <Callout.Root variant="muted" severity="error" announcement="urgent">Couldn’t load requests. Reopen Requests to retry.</Callout.Root>
         )}
         {titleId && !searching ? (
           <Details
@@ -593,16 +592,14 @@ function Library({
             open={open}
           />
         ) : error ? (
-          <div className="empty" role="alert">
+          <Callout.Root variant="muted" severity="error" announcement="urgent">
             {error}
-            <Button className="secondary" onClick={() => setRetry(retry + 1)}>
+            <Callout.Action onClick={() => setRetry(retry + 1)}>
               Retry
-            </Button>
-          </div>
+            </Callout.Action>
+          </Callout.Root>
         ) : loading ? (
-          <div className="empty">
-            <LoaderCircle className="loading" aria-label="Loading titles" />
-          </div>
+          <Loading library />
         ) : searching ? (
           <SearchResults
             key={query}
@@ -678,27 +675,27 @@ function Library({
           ? "Demo catalog · Simulated requests"
           : "NAStastic · Plex library"}
         {demo ? (
-          <a
+          <Link
             href="https://www.themoviedb.org/"
             target="_blank"
             rel="noreferrer"
           >
             Demo artwork from TMDB
-          </a>
+          </Link>
         ) : (
           <span>
             Metadata from{" "}
-            <a href="https://thetvdb.com/" target="_blank" rel="noreferrer">
+            <Link href="https://thetvdb.com/" target="_blank" rel="noreferrer">
               TheTVDB
-            </a>{" "}
+            </Link>{" "}
             and{" "}
-            <a
+            <Link
               href="https://www.themoviedb.org/"
               target="_blank"
               rel="noreferrer"
             >
               TMDB
-            </a>
+            </Link>
           </span>
         )}
       </footer>

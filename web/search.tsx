@@ -1,4 +1,4 @@
-import { Button } from "@locus-ui/components";
+import { Button, Callout, SegmentedControl } from "@locus-ui/components";
 import { ArrowLeft, CircleCheck, LoaderCircle, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Kind, Media } from "../src/web/types";
@@ -68,12 +68,11 @@ export function SearchResults({ library, query, demo, close, ...common }: Props)
 
   return <section className="search-results">
     <div className="section-heading search-title">
-      <button aria-label="Back" onClick={close}><ArrowLeft/></button>
+      <Button className="back" aria-label="Back" onClick={close}><ArrowLeft/></Button>
       <h1>Search results</h1>
-      {!exact && <div className="filters" role="group" aria-label="Media type">
-        {filters.map(([key, label]) => <button key={key} onClick={() => setFilter(key)}
-          aria-pressed={filter === key}>{label}</button>)}
-      </div>}
+      {!exact && <SegmentedControl.Root variant="muted" className="filters" aria-label="Media type" value={filter}>
+        {filters.map(([key, label]) => <SegmentedControl.Item key={key} value={key} onChange={() => setFilter(key)}>{label}</SegmentedControl.Item>)}
+      </SegmentedControl.Root>}
     </div>
     {onPlex.length > 0 && <section>
       <h2><CircleCheck/>On Plex <span>{onPlex.length}</span></h2>
@@ -86,13 +85,13 @@ export function SearchResults({ library, query, demo, close, ...common }: Props)
     {pending.length > 0 && <p className="lookup" role="status">
       <LoaderCircle className="loading" size={17}/>Searching {pending.map(p => p.name).join(" and ")}…
     </p>}
-    {failed.length > 0 && <div className="lookup" role="status">
+    {failed.length > 0 && <Callout.Root variant="muted" className="lookup" severity="warning" announcement="polite">
       {failed.map(p => p.name).join(" and ")} search unavailable.
-      <Button className="secondary" onClick={() => failed.forEach(p => p.retry())}>Retry</Button>
-    </div>}
+      <Callout.Action onClick={() => failed.forEach(p => p.retry())}>Retry</Callout.Action>
+    </Callout.Root>}
     {!pending.length && !failed.length && !onPlex.length && !more.length && <div className="empty">
       <Search size={32}/><h2>No matches</h2>
-      {filter !== "all" ? <Button className="secondary" onClick={() => setFilter("all")}>Show all types</Button>
+      {filter !== "all" ? <Button variant="outlined" className="secondary" onClick={() => setFilter("all")}>Show all types</Button>
         : "Try a different title or an exact TVDB ID."}
     </div>}
   </section>;

@@ -1,5 +1,6 @@
+import { Hint } from "./ui";
 import { useEffect, useRef, useState } from "react";
-import { Button, Skeleton } from "@locus-ui/components";
+import { Badge, Button, Skeleton, Link } from "@locus-ui/components";
 import { Check, ChevronLeft, ChevronRight, CircleCheck, Film, Info, Play, Plus, Sparkles, Star, Tv } from "lucide-react";
 import type { Media } from "../src/web/types";
 
@@ -21,9 +22,9 @@ function PosterImage({ src, title }: { src?: string; title: string }) {
 }
 
 export function Watch({ url }: { url: string }) {
-  return <a className="button primary watch" target="_blank" rel="noreferrer" href={url}>
+  return <Link className="button primary watch" target="_blank" rel="noreferrer" href={url}>
     <span><Play fill="currentColor"/>Watch on Plex</span>
-  </a>;
+  </Link>;
 }
 
 export function Metadata({ media }: { media: Media }) {
@@ -89,10 +90,10 @@ export function Spotlight({ items, open, requested, autoplay, stopAutoplay }: Br
           {media.overview && <p>{media.overview}</p>}
           <div className="actions">
             {media.plexUrl ? <Watch url={media.plexUrl}/> : managed ? <span className="known"><CircleCheck size={18}/> In Radarr</span> :
-              <Button className="primary" onClick={() => open(media, true)}>
+              <Button variant="solid" className="primary" onClick={() => open(media, true)}>
                 {sent ? <><Check/> Requested</> : <><Plus/> Request</>}
               </Button>}
-            <Button className="secondary" onClick={() => open(media)}><Info/> More Info</Button>
+            <Button variant="outlined" className="secondary" onClick={() => open(media)}><Info/> More Info</Button>
           </div>
         </div>;
       })}
@@ -104,8 +105,8 @@ export function Spotlight({ items, open, requested, autoplay, stopAutoplay }: Br
         </button>)}
       </div>
       <div className="arrows">
-        <button aria-label="Previous recently added title" onClick={() => change(-1)}><ChevronLeft/></button>
-        <button aria-label="Next recently added title" onClick={() => change(1)}><ChevronRight/></button>
+        <Button aria-label="Previous recently added title" onClick={() => change(-1)}><ChevronLeft/></Button>
+        <Button aria-label="Next recently added title" onClick={() => change(1)}><ChevronRight/></Button>
       </div>
     </>}
   </section>;
@@ -121,19 +122,19 @@ function Grid({ items, open, requested, row = false }: BrowserProps & { row?: bo
         <button className="details" onClick={() => open(media)}>
           <span className="poster">
             <Poster media={media}/>
-            <span className="kind">{series ? <Tv/> : <Film/>}{series ? "TV" : "Movie"}</span>
+            <Badge variant="muted" className="kind">{series ? <Tv/> : <Film/>}{series ? "TV" : "Movie"}</Badge>
           </span>
           <strong>{media.title}</strong>
           <span className="subtitle">{[media.year || "", media.genres?.[0]].filter(Boolean).join(" · ")}</span>
         </button>
-        {media.plexUrl ? <a href={media.plexUrl} target="_blank" rel="noreferrer" className="quick watch"
-          aria-label={"Watch " + media.title + " on Plex"} title="Watch on Plex">
+        {media.plexUrl ? <Hint label="Watch on Plex"><Link href={media.plexUrl} target="_blank" rel="noreferrer" className="quick watch"
+          aria-label={"Watch " + media.title + " on Plex"}>
           <Play fill="currentColor"/>
-        </a> : <button className={"quick" + (managed || sent ? " added" : "")}
+        </Link></Hint> : <Hint label={managed || sent ? "View status" : "Request"}><Button className={"quick" + (managed || sent ? " added" : "")}
           aria-label={(managed || sent ? "View status for " : "Request ") + media.title}
           onClick={() => open(media, !managed && !sent)}>
           {managed || sent ? <Check/> : <Plus/>}
-        </button>}
+        </Button></Hint>}
       </article>;
     })}
   </div>;
@@ -152,9 +153,9 @@ export function PagedGrid({ items, ...props }: BrowserProps) {
   return <>
     <Grid items={items.slice((current - 1) * pageSize, current * pageSize)} {...props}/>
     {total > 1 && <div className="pager">
-      <Button className="secondary" disabled={current === 1} onClick={() => go(current - 1)} aria-label="Previous page"><ChevronLeft/></Button>
+      <Button variant="outlined" className="secondary" disabled={current === 1} onClick={() => go(current - 1)} aria-label="Previous page"><ChevronLeft/></Button>
       <span aria-live="polite">Page {current} of {total}</span>
-      <Button className="secondary" disabled={current === total} onClick={() => go(current + 1)} aria-label="Next page"><ChevronRight/></Button>
+      <Button variant="outlined" className="secondary" disabled={current === total} onClick={() => go(current + 1)} aria-label="Next page"><ChevronRight/></Button>
     </div>}
   </>;
 }
@@ -175,10 +176,10 @@ export function Shelf({ title, icon, onView, ...props }: BrowserProps & {
   return <section ref={section} className="shelf">
     <div className="section-heading">
       <h2>{icon}{title}</h2>
-      <button className="view" onClick={onView}>View all <ChevronRight size={16}/></button>
+      <Button className="view" onClick={onView}>View all <ChevronRight size={16}/></Button>
       {props.items.length > 6 && <div className="arrows">
-        <button aria-label={"Previous " + title} onClick={() => scroll(-1)}><ChevronLeft/></button>
-        <button aria-label={"Next " + title} onClick={() => scroll(1)}><ChevronRight/></button>
+        <Button aria-label={"Previous " + title} onClick={() => scroll(-1)}><ChevronLeft/></Button>
+        <Button aria-label={"Next " + title} onClick={() => scroll(1)}><ChevronRight/></Button>
       </div>}
     </div>
     <Grid {...props} items={props.items.slice(0, 24)} row />

@@ -25,8 +25,9 @@
 .draft-title:hover strong { color: var(--accent); }
 .draft-title .known, .draft-meta { display: block; margin-top: 4px; }
 .draft-actions { gap: 10px; }
-.draft-actions .button { height: 40px; font-size: 14px; padding-inline: 16px; }
+.draft-actions .secondary { height: 40px; font-size: 14px; padding-inline: 16px; }
 .draft-remove {
+  flex: none;
   justify-content: center;
   width: 40px;
   height: 40px;
@@ -34,12 +35,12 @@
   color: var(--muted);
 }
 .draft-remove:hover { background: #ff615018; color: #ffafa9; }
-.draft-row [role=alert] { grid-column: 1 / -1; }
+.draft-row .callout-root { grid-column: 1 / -1; }
 .history .sent-heading { margin-top: 30px; }
 @media (max-width: 600px) {
   .draft-row { grid-template-columns: 1fr; }
   .draft-title { gap: 12px; }
-  .draft-actions .button { flex: auto; }
+  .draft-actions .secondary { flex: 1; }
 }
 .request-heading,.request-meter,.request-states,.request-states span { display:flex; align-items:center; gap:8px; }
 .request-heading { justify-content:space-between; flex-wrap:wrap; }

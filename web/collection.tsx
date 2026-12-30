@@ -1,4 +1,4 @@
-import { Button, Select } from "@locus-ui/components";
+import { Button, Callout, Select } from "@locus-ui/components";
 import { ArrowUpDown, Search, SlidersHorizontal } from "lucide-react";
 import { episodeDates } from "./api";
 import type { EpisodeDates, Media } from "../src/web/types";
@@ -102,7 +102,7 @@ export function Collection({ heading, items, options = empty, update, defaultSor
       {!!items.length && <div className="collection-tools">
         <Picker label="Sort by" fallback={defaultSort} value={sort} choices={sorts} sort
           change={sort => update({...options, sort})}/>
-        <Button className="secondary filter-toggle" data-active={!!count} aria-expanded={expanded} aria-controls="collection-filters"
+        <Button variant="outlined" className="secondary filter-toggle" data-active={!!count} aria-expanded={expanded} aria-controls="collection-filters"
           onClick={()=>update({...options,expanded:!expanded})}>
           <SlidersHorizontal/>Filters{count ? " ("+count+")" : ""}
         </Button>
@@ -116,16 +116,16 @@ export function Collection({ heading, items, options = empty, update, defaultSor
       <Picker label="Minimum rating" fallback="All ratings" value={rating && rating + "+ stars"}
         choices={["9+ stars","8+ stars","7+ stars","6+ stars","5+ stars"]}
         change={next => update({...options, rating: next.slice(0,1)})}/>
-      <Button className="secondary" disabled={!count} onClick={reset}>Clear filters</Button>
+      <Button variant="outlined" className="secondary" disabled={!count} onClick={reset}>Clear filters</Button>
     </div>
-    {needsDates && !dates ? <div className="empty" role="status">
-      {failed ? <><p>Couldn’t load episode dates from Plex.</p>
-        <Button className="secondary" onClick={()=>setFailed(false)}>Try again</Button></>
-        : "Loading episode dates from Plex…"}
-    </div> : results.length ? <PagedGrid key={JSON.stringify([sort,genre,year,rating])} items={results} {...grid}/>
+    {needsDates && !dates ? (failed ?
+      <Callout.Root variant="muted" severity="error" announcement="urgent">
+        Couldn’t load episode dates from Plex.
+        <Callout.Action onClick={()=>setFailed(false)}>Try again</Callout.Action>
+      </Callout.Root> : <div className="empty" role="status">Loading episode dates from Plex…</div>) : results.length ? <PagedGrid key={JSON.stringify([sort,genre,year,rating])} items={results} {...grid}/>
       : <div className="empty"><Search size={32}/>
         <h2>{count ? "No titles match these filters" : "No titles yet"}</h2>
-        {count ? <Button className="primary" onClick={reset}>Show all titles</Button>
+        {count ? <Button variant="solid" className="primary" onClick={reset}>Show all titles</Button>
           : "Search by name or TVDB ID (e.g. tvdb:371980)."}
       </div>}
   </section>;

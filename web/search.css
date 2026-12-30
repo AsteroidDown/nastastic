@@ -1,9 +1,6 @@
 .search-title { margin-bottom: 30px; flex-wrap: wrap; }
 .search-title h1 { font-size: clamp(24px, 2.2vw, 32px); }
-.filters { display: flex; margin-left: auto; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface); }
-.filters button { flex: auto; padding: 7px 16px; border-radius: 9px; font-weight: 550; font-size: 14px; color: var(--muted); }
-.filters button:hover { color: white; background: #ffffff09; }
-.filters [aria-pressed=true], .filters [aria-pressed=true]:hover { color: var(--accent); background: #ffae0b19; }
+.segmented-control-root.filters { margin-left:auto; }
 .search-results section { margin-bottom: 32px; }
 .search-results section h2 { display: flex; align-items: center; gap: 9px; font-size: 21px; margin-bottom: 17px; }
 .search-results section h2 svg { width: 21px; height: 21px; color: var(--accent); }
@@ -12,7 +9,7 @@
 .lookup .loading { color: var(--accent); }
 .lookup .button { height: 34px; padding-inline: 14px; }
 @media (max-width: 600px) {
-  .filters { width: 100%; margin-top: 8px; }
+  .segmented-control-root.filters { width: 100%; margin-top: 8px; }
   .search-title { margin-bottom: 22px; }
-  .filters button { padding-inline: 8px; }
+  .filters .segmented-control-label { padding-inline: 8px; }
 }

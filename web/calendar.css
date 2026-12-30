@@ -1,12 +1,10 @@
 .release-calendar { max-width:1160px; margin:auto; }
-.release-heading,.month-controls,.release-filters,.release-row,.release-kind,.release-agenda p,.month-key { display:flex; align-items:center; gap:10px; }
+.release-heading,.month-controls,.release-row,.release-kind,.release-agenda p,.month-key { display:flex; align-items:center; gap:10px; }
 .release-heading,.month-controls { justify-content:space-between; }
 .release-heading { flex-wrap:wrap; margin-bottom:26px; }
 .release-heading p,.release-agenda p { color:var(--muted); font-size:14px; margin-top:6px; }
 .release-agenda p button { color:var(--accent); }
-.release-filters { background:#171a20; padding:4px; border-radius:12px; gap:2px; }
-.release-filters .button,.month-controls .button { height:35px; padding:0 16px; font-size:14px; color:var(--muted); border-radius:9px; }
-.release-filters [aria-pressed=true] { color:var(--accent); background:#ffae0b1a; }
+.month-controls .button { height:35px; padding:0 16px; font-size:14px; color:var(--muted); border-radius:9px; }
 .release-layout { display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:clamp(24px,4vw,64px); align-items:start; }
 .release-month,.release-row { border:1px solid var(--line); border-radius:14px; background:#13161b; }
 .release-month { grid-area:1/2; padding:14px; position:sticky; top:18px; }
@@ -37,14 +35,14 @@
   .month-grid button { height:34px; }
   .release-heading { margin-bottom:16px; gap:16px; }
   .release-filters { width:100%; }
-  .release-filters .button { flex:1; padding-inline:6px; }
+  .release-filters .segmented-control-label { padding-inline:6px; }
   .release-row { gap:12px; padding:10px; }
   .release-kind { display:none; }
   .release-row > svg { margin-left:auto; }
 }
 .release-row .poster-fallback { font-size:0; gap:0; }
-.view-choice { margin-left:auto; }
-.view-choice .button svg { width:16px; height:16px; }
+.segmented-control-root.view-choice { margin-left:auto; }
+.view-choice svg { width:16px; height:16px; }
 .release-board { border:1px solid var(--line); background:#13161b; border-radius:15px; overflow:hidden; }
 .release-board .month-controls { padding:10px 15px; font-size:18px; }
 .release-board button:disabled { cursor:default; opacity:.3; }
