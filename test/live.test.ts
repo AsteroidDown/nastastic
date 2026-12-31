@@ -278,3 +278,97 @@ test("queued, importing, paused and unknown estimates", async ()=>{
   assert.equal(summarize([{status:"downloading",size:0,sizeleft:0}])?.percent,undefined);
   assert.equal(summarize([{status:"downloading",timeleft:"00:05:00"},{status:"queued"}])?.etaSeconds,undefined);
 });
+
+const qbittorrent = {url:"http://qbt.test/web", username:"user", password:"private-password"};
+const movieHash = "A".repeat(40);
+const packHash = "B".repeat(40);
+const secondHash = "C".repeat(40);
+
+test("qBittorrent overrides a stale paused queue, reuses login and counts packs once",async t=>{
+  const transfers = createLiveCatalog({...config,qbittorrent}).transfers!;
+  let now = Date.now(), logins = 0, reads = 0;
+  t.mock.method(Date,"now",()=>now);
+  const row = {status:"paused",trackedDownloadState:"downloading",size:100,sizeleft:90,timeleft:"00:01:00"};
+  const episode = (episodeNumber:number, downloadId:string)=>({...row, series:show,
+    episode:{seasonNumber:1,episodeNumber},downloadId});
+  t.mock.method(globalThis,"fetch",async (input:URL|string,init:RequestInit)=>{
+    const url = new URL(input);
+    if (url.hostname !== "qbt.test") {
+      const records = url.hostname === "radarr.test" ? [{...row,movie,downloadId:movieHash}] :
+        [episode(1,packHash),episode(2,packHash),episode(3,secondHash),episode(4,"D".repeat(40))];
+      return Response.json({records,totalRecords:records.length});
+    }
+    if (url.pathname.endsWith("/auth/login")) {
+      logins++;
+      assert.equal(init.method,"POST");
+      assert.equal((init.body as URLSearchParams).get("password"),qbittorrent.password);
+      return new Response("Ok.",{headers:{"Set-Cookie":"SID=private-cookie; HttpOnly"}});
+    }
+    reads++;
+    assert.equal(url.pathname,"/web/api/v2/torrents/info");
+    assert.equal(new Headers(init.headers).get("Cookie"),"SID=private-cookie");
+    const hashes = url.searchParams.get("hashes")!.split("|");
+    assert.ok(!hashes.includes("d".repeat(40)));
+    return Response.json(hashes.map(hash=>({
+      hash,state:reads>2 ? "stoppedDL" : "downloading",
+      size:hash.startsWith("c")?300:100,progress:hash.startsWith("c")?0.2:0.8,
+      dlspeed:hash.startsWith("c")?500:1000,eta:hash.startsWith("c")?90:30
+    })));
+  });
+  const entries = [request("movie"), request("show",1,2,3)];
+  const first = await transfers(entries);
+  assert.equal(first.get("movie")?.stage,"downloading");
+  assert.equal(first.get("movie")?.percent,80);
+  assert.equal(first.get("movie")?.bytesPerSecond,1000);
+  assert.equal(first.get("movie")?.etaSeconds,30);
+  assert.equal(first.get("show")?.percent,35);
+  assert.equal(first.get("show")?.bytesPerSecond,1500);
+  assert.equal(first.get("show")?.etaSeconds,90);
+  assert.doesNotMatch(JSON.stringify([...first]),/private|cookie|hash|qbt.test/i);
+  await transfers(entries);
+  assert.equal(reads,2);
+  now+=3000;
+  const next = await transfers(entries);
+  assert.equal(next.get("movie")?.stage,"paused");
+  assert.equal(next.get("show")?.etaSeconds,undefined);
+  assert.equal(logins,1);
+});
+
+test("qBittorrent renews expired sessions and ignores unknown ETA and stale Arr estimates",async t=>{
+  let logins = 0;
+  t.mock.method(globalThis,"fetch",async(input:string|URL)=>{
+    const url = new URL(input);
+    if(url.hostname==="radarr.test") return Response.json({totalRecords:1,records:[
+      {movie,status:"downloading",downloadId:movieHash,timeleft:"00:04:11"}
+    ]});
+    if(url.pathname.endsWith("/login")) return new Response("Ok.",{headers:{"Set-Cookie":"SID="+(++logins)}});
+    if(logins===1) return new Response("Forbidden",{status:403});
+    return Response.json([{hash:movieHash,state:"forcedDL",progress:0.57,size:1000,dlspeed:101,eta:8640000}]);
+  });
+  const result = await createLiveCatalog({...config,qbittorrent}).transfers!([request("movie")]);
+  assert.equal(logins,2);
+  assert.equal(result.get("movie")?.percent,57);
+  assert.equal(result.get("movie")?.etaSeconds,undefined);
+});
+
+test("qBittorrent outages fall back to Arr and completed downloads retain import errors",async t=>{
+  t.mock.method(console,"warn",()=>{});
+  let reads = 0;
+  t.mock.method(globalThis,"fetch",async(input:string|URL)=>{
+    const url = new URL(input);
+    if (url.hostname==="qbt.test") {
+      reads++;
+      return new Response("Forbidden",{status:403});
+    }
+    const record = url.hostname==="sonarr.test" ?
+      {series:show,episode:{seasonNumber:1,episodeNumber:1},downloadId:packHash,status:"completed",trackedDownloadState:"importBlocked"} :
+      {movie,downloadId:movieHash,status:"downloading",size:100,sizeleft:25,timeleft:"00:00:13"};
+    return Response.json({totalRecords:1,records:[record]});
+  });
+  const result = await createLiveCatalog({...config,qbittorrent:{url:qbittorrent.url}}).transfers!([request("show",1),request("movie")]);
+  assert.equal(reads,1);
+  assert.equal(result.get("movie")?.percent,75);
+  assert.equal(result.get("movie")?.etaSeconds,13);
+  assert.equal(result.get("movie")?.bytesPerSecond,undefined);
+  assert.equal(result.get("show")?.stage,"import_failed");
+});

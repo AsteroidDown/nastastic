@@ -40,6 +40,7 @@ export type Transfer = {
   message: string;
   percent?: number;
   etaSeconds?: number;
+  bytesPerSecond?: number;
 };
 
 export type Catalog = {

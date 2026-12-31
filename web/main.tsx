@@ -261,6 +261,7 @@ function Library({
   const searching = query !== "";
   const drafting = session.mode === "plex";
   const requests = page === "requests" && !searching;
+  const liveProgress = session.mode === "live" && (requests || (!searching && titleId.startsWith("movie:")));
   const running = jobs.some((job) => job.status === "searching");
 
   function reset() {
@@ -354,7 +355,7 @@ function Library({
     let timer: number;
     async function refresh() {
       try {
-        const updated = await api.jobs(requests && session.mode === "live");
+        const updated = await api.jobs(liveProgress);
         if (!disposed) {
           setJobs(updated);
           setJobsError(false);
@@ -362,14 +363,14 @@ function Library({
       } catch {
         if (!disposed) setJobsError(true);
       }
-      if (!disposed) timer = window.setTimeout(refresh, running ? 1600 : requests && session.mode === "live" ? 8000 : 30000);
+      if (!disposed) timer = window.setTimeout(refresh, running ? 1600 : liveProgress ? 3000 : 30000);
     }
     refresh();
     return () => {
       disposed = true;
       clearTimeout(timer);
     };
-  }, [running, requests, jobs[0]?.id]);
+  }, [running, requests, liveProgress, jobs[0]?.id]);
 
   function open(
     media: Media,
@@ -395,13 +396,13 @@ function Library({
     setSeed(media);
     setPage(route);
   }
+  const byId = useMemo(() => new Map(catalog?.map(item => [item.id, item])), [catalog]);
   const saved = useMemo(() => {
-    const byId = new Map(catalog?.map((item) => [item.id, item]));
     return drafts.map((draft) => ({
       ...draft,
       media: withAvailability(draft.media, byId.get(draft.media.id)),
     }));
-  }, [drafts, catalog]);
+  }, [drafts, byId]);
   const requested = new Set([
     ...jobs.filter(job => job.mine !== false && active(job)).map((job) => job.media.id),
     ...drafts.map((draft) => draft.media.id),
@@ -550,7 +551,7 @@ function Library({
             initialEpisode={history.state?.initialEpisode}
             initialPicks={history.state?.initialPicks}
             configure={history.state?.configure}
-            jobs={jobs.filter(job => job.mine !== false)}
+            jobs={jobs.filter(job => job.mine !== false || (job.media.kind === "movie" && job.media.id === titleId))}
             session={session}
             close={() =>
               history.state?.fromLibrary ? history.back() : go("discover")
@@ -582,6 +583,7 @@ function Library({
           />
         ) : requests ? (
           <History
+            library={byId}
             jobs={jobs}
             session={session}
             drafts={saved}

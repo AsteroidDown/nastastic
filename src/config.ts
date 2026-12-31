@@ -1,6 +1,7 @@
 import "dotenv/config";
 
 export type MediaConfig = {
+  qbittorrent?: {url: string; username?: string; password?: string};
   radarr: {
     url: string;
     apiKey: string;
@@ -66,8 +67,20 @@ function seriesTypeFromEnv(value: string): "standard" | "anime" | "daily" {
   throw new Error("SONARR_SERIES_TYPE must be standard, anime, or daily");
 }
 
+function torrentConfig(): MediaConfig["qbittorrent"] {
+  const {QBITTORRENT_URL: url, QBITTORRENT_USERNAME: username, QBITTORRENT_PASSWORD: password} = process.env;
+  if (!url) return;
+  const base = new URL(url);
+  if (!["http:", "https:"].includes(base.protocol) || base.username || base.password || base.search || base.hash)
+    throw new Error("QBITTORRENT_URL must be an HTTP(S) Web UI address without credentials or query parameters.");
+  if (!!username !== !!password) throw new Error("Set both QBITTORRENT_USERNAME and QBITTORRENT_PASSWORD.");
+  return {url: url.replace(/\/+$/, ""), username, password};
+}
+
 export function loadMediaConfig(): MediaConfig {
+  const qbittorrent = torrentConfig();
   return {
+    ...(qbittorrent && {qbittorrent}),
     radarr: {
       url: required("RADARR_URL").replace(/\/$/, ""),
       apiKey: required("RADARR_API_KEY"),

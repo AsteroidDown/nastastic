@@ -1,3 +1,4 @@
+import { createTorrentReader, type Reading } from "./qbittorrent.js";
 import { ArrHttpClient } from "../arr/http.js";
 import type { MediaConfig } from "../config.js";
 import type { Entry } from "./storage.js";
@@ -10,6 +11,8 @@ type Item = {
   episode?: Episode;
   seasonNumber?: number;
   downloadId?: string;
+  protocol?: string;
+  live?: Reading;
   status: string;
   trackedDownloadState?: string;
   trackedDownloadStatus?: string;
@@ -35,6 +38,7 @@ function matches(entry: Pick<Entry, "job" | "expected">, item: Item) {
 }
 
 function eta(item: Item) {
+  if (item.live) return item.live.etaSeconds;
   const time = /^(?:(\d+)\.)?(\d+):(\d+):(\d+)(?:\.\d+)?$/.exec(item.timeleft ?? "");
   if (time) return (+time[1] || 0)*86400 + +time[2]*3600 + +time[3]*60 + +time[4];
   const end = Date.parse(item.estimatedCompletionTime ?? "");
@@ -61,7 +65,7 @@ export function summarize(items: Item[]): Transfer | undefined {
     return {stage:"download_failed", message:"The download failed. Ask the server owner to check it."};
 
   // Sonarr can return one row per episode for a single season pack.
-  const unique = new Map(items.map(i=>[i.downloadId || i, i]));
+  const unique = new Map(items.map(i=>[i.downloadId?.toLowerCase() || i, i]));
   const pending = [...unique.values()].filter(i=>i.status !== "completed" &&
     !["importPending","importing","imported"].includes(i.trackedDownloadState ?? ""));
   if (!pending.length) {
@@ -85,7 +89,8 @@ export function summarize(items: Item[]): Transfer | undefined {
   return {
     stage: downloading ? "downloading" : "paused",
     message: pending.length === 1 ? "" : pending.length + " remaining downloads",
-    percent: size ? Math.floor((size-left)*100/size) : undefined,
+    percent: size ? Math.floor((size-left)*100/size + 1e-8) : undefined,
+    bytesPerSecond: pending.every(i=>i.live) ? pending.reduce((sum,i)=>sum+i.live!.bytesPerSecond,0) : undefined,
     etaSeconds: times.every(t=>t > 0) ? Math.max(...times) : undefined
   };
 }
@@ -117,6 +122,7 @@ async function files(http: ArrHttpClient, id: string) {
 
 export function createTransfers(config: MediaConfig): NonNullable<Catalog["transfers"]> {
   const client = ({url,apiKey}: {url:string;apiKey:string})=>new ArrHttpClient(url,apiKey,3500);
+  const torrents = config.qbittorrent && createTorrentReader(config.qbittorrent);
   const clients = {movie:client(config.radarr), show:client(config.sonarr)};
   const queues = new Map<Kind,{until:number;data:Promise<Item[]>}>();
   const inventory = new Map<string,{until:number;data:ReturnType<typeof files>}>();
@@ -136,15 +142,26 @@ export function createTransfers(config: MediaConfig): NonNullable<Catalog["trans
         queues.set(kind,snapshot);
       }
       const rows = await snapshot.data.catch(()=>undefined);
+      // Never mutate the cached queue. Keep Arr import and failure states authoritative.
+      const candidates = rows?.filter(row=>row.downloadId && row.protocol !== "usenet" &&
+        ["downloading","paused","queued"].includes(row.status) &&
+        (!row.trackedDownloadState || row.trackedDownloadState === "downloading") &&
+        jobs.some(entry=>matches(entry,row))) ?? [];
+      const readings = torrents && candidates.length ? await torrents(candidates.map(row=>row.downloadId!)) : undefined;
+      const current = rows?.map(row=>{
+        const live = readings?.get(row.downloadId?.toLowerCase() ?? "");
+        if (!live || !candidates.includes(row)) return row;
+        return {...row, status:live.status, size:live.size, sizeleft:live.sizeleft, live};
+      });
       let checks = 0;
       await Promise.all(jobs.map(async entry=>{
         const {job,expected} = entry;
         const id = job.media.id;
-        if (!rows) {
+        if (!current) {
           if (["found","already_exists"].includes(job.status)) result.set(job.id, unavailable);
           return;
         }
-        const matched = rows.filter(row=>matches(entry,row));
+        const matched = current.filter(row=>matches(entry,row));
         const transfer = summarize(matched);
         if (transfer) {
           inventory.delete(id);

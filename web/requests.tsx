@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Accordion, Badge, Button, Checkbox, CheckBoxGroup, Panel, ProgressBar, Callout, Link, SegmentedControl } from "@locus-ui/components";
-import { ArrowLeft, ArrowUpRight, Check, CircleCheck, CircleDashed, CircleX, Clock3, ArrowDownToLine, Inbox, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, CircleCheck, CircleDashed, CircleX, Clock3, ArrowDownToLine, CalendarClock, CircleAlert, Package, Pause, SearchX, Inbox, Plus, Search, Trash2, X } from "lucide-react";
 import type { Draft, Media, Session, Job, Selection, TitleInfo } from "../src/web/types";
 import { Metadata, Poster, Watch } from "./media";
 import { Hint, Loading, SeasonActions } from "./ui";
@@ -14,30 +14,36 @@ function profileRank(profile: string) {
   return index < 0 ? profileOrder.length : index;
 }
 
-const labels: Record<Job["status"], string> = {
-  complete: "Complete",
-  interrupted: "Interrupted",
-  searching: "Searching",
-  failed: "Request failed",
-  search_failed: "Search failed",
-  found: "Queued",
-  already_exists: "Already managed",
-  partial: "Partially queued",
-  manual_options: "Needs review",
-  unreleased: "Awaiting release",
-  not_found: "No release found"
-};
+const states = {
+  interrupted: ["Interrupted", CircleAlert],
+  searching: ["Searching", Search],
+  failed: ["Request failed", CircleX],
+  search_failed: ["Search failed", CircleX],
+  found: ["Queued", Clock3],
+  already_exists: ["Already managed", CircleCheck],
+  partial: ["Partially queued", CircleDashed],
+  manual_options: ["Needs review", CircleAlert],
+  unreleased: ["Awaiting release", CalendarClock],
+  not_found: ["No release found", SearchX],
+  queued: ["Queued", Clock3],
+  downloading: ["Downloading", ArrowDownToLine],
+  paused: ["Paused", Pause],
+  importing: ["Importing", Package],
+  awaiting_plex: ["Awaiting Plex", Clock3],
+  import_failed: ["Import failed", CircleX],
+  download_failed: ["Download failed", CircleX],
+  unavailable: ["Checking status", CircleDashed]
+} as const;
 
-const transferLabels: Record<NonNullable<Job["transfer"]>["stage"], string> = {
-  queued: "Queued",
-  downloading: "Downloading",
-  paused: "Paused",
-  importing: "Importing",
-  awaiting_plex: "Awaiting Plex",
-  import_failed: "Import failed",
-  download_failed: "Download failed",
-  unavailable: "Checking status"
-};
+function formatSpeed(bytes: number) {
+  const units = ["B/s","KiB/s","MiB/s","GiB/s"];
+  let unit = 0;
+  while (bytes >= 1024 && unit < units.length-1) {
+    bytes /= 1024;
+    unit++;
+  }
+  return bytes.toLocaleString(undefined,{maximumFractionDigits:1})+" "+units[unit];
+}
 
 function formatEta(seconds?: number) {
   if (!seconds) return "ETA unavailable";
@@ -53,19 +59,39 @@ export function active(job: Job) {
   return ["searching", "found", "already_exists", "unreleased"].includes(job.status);
 }
 
-function Status({ job, demo }: { job: Job; demo: boolean }) {
-  const { season, quality } = job.selection;
+type StatusProps = { job: Job; demo: boolean };
+
+function StatusBadge({ job, demo }: StatusProps) {
+  if (job.status === "complete") return null;
+  const state = job.transfer?.stage ?? job.status;
+  const [label, Icon] = states[state];
+  const error = state.endsWith("_failed") || state === "failed" || state === "interrupted";
+  return <Badge variant="muted" color={error ? "danger" : "primary"} className="state">
+    <Icon size={13} aria-hidden="true"/>
+    {demo && state === "found" ? "Simulated" : label}
+  </Badge>;
+}
+
+function RequestMeta({ job, demo }: StatusProps) {
+  const { season, quality, episode, picks } = job.selection;
+  return <span>{season && scope(season, episode, picks) + " · "}
+    {job.media.kind === "show" && job.media.inLibrary && !demo ? "Existing profile" : quality}
+  </span>;
+}
+
+function Status({ job, demo, card }: StatusProps & { card?: boolean }) {
   const live = job.transfer;
   const meter = live?.stage === "downloading" || live?.stage === "paused";
-  const color = job.status === "complete" ? "success" :
-    live?.stage.endsWith("_failed") || ["failed", "search_failed", "interrupted"].includes(job.status) ? "danger" : "primary";
   return <div className="status">
-    <Badge variant="muted" color={color} className="state">{live ? transferLabels[live.stage] : demo && job.status === "found" ? "Simulated" : labels[job.status]}</Badge>
-    <span>{season && scope(season, job.selection.episode, job.selection.picks) + " · "}
-      {job.media.kind === "show" && job.media.inLibrary && !demo ? "Existing profile" : quality}
-    </span>
-    {meter ? <>
-      {live.stage === "downloading" && <p>{live.message && live.message+" · "}{formatEta(live.etaSeconds)}</p>}
+    {!card && <><StatusBadge job={job} demo={demo}/><RequestMeta job={job} demo={demo}/></>}
+    {job.status === "complete" ? job.completedAt && <p>
+      <time dateTime={job.completedAt}>Completed {new Date(job.completedAt).toLocaleDateString(undefined, {dateStyle:"medium"})}</time>
+    </p> : meter ? <>
+      {live.stage === "downloading" && <p className="transfer-stats">
+        {live.message && <span>{live.message}</span>}
+        {live.bytesPerSecond !== undefined && <strong>{formatSpeed(live.bytesPerSecond)}</strong>}
+        <span>{formatEta(live.etaSeconds)}</span>
+      </p>}
       {live.percent !== undefined && <RequestProgress label={job.media.title+" download"} ready={0} total={100} fraction={live.percent}/>}
     </> : <p>{live?.message ?? job.message}</p>}
     {live && job.status === "partial" && <p>{job.message}</p>}
@@ -88,6 +114,7 @@ function destination(media: Media) {
 }
 
 type HistoryProps = {
+  library: ReadonlyMap<string, Media>;
   jobs: Job[];
   drafts: Draft[];
   session: Session;
@@ -172,7 +199,7 @@ function DraftRow({ draft, live, open, removed, elapsed }: Pick<HistoryProps, "o
   </article>;
 }
 
-export function History({ jobs, drafts, session, removed, discover, open }: HistoryProps) {
+export function History({ library, jobs, drafts, session, removed, discover, open }: HistoryProps) {
   const demo = session.mode === "demo";
   const drafting = session.mode === "plex";
   const [elapsed,setElapsed] = useState<number|null>(null);
@@ -228,18 +255,22 @@ export function History({ jobs, drafts, session, removed, discover, open }: Hist
       {drafts.map(draft => <DraftRow elapsed={preview?elapsed:null} key={draft.id} draft={draft} live={live} open={open} removed={removed}/>)}
       {visible.length > 0 && <h2 className="sent-heading">Submitted requests</h2>}
     </>}
-    {visible.map(job =>
-      <button key={job.id} className="job" onClick={() => open(job.media, false, job.selection.season, job.selection.episode, job.selection.picks)}>
+    {visible.map(job => {
+      const plexUrl = library.get(job.media.id)?.plexUrl;
+      return <article key={job.id} className="job">
         <span className="thumb"><Poster media={job.media}/></span>
-        <div><strong>{job.media.title}</strong> <span>{job.media.year}</span>
+        <div><button className="job-title" onClick={() => open(job.media, false, job.selection.season, job.selection.episode, job.selection.picks)}>
+          <strong>{job.media.title}</strong>
+        </button> <span>{job.media.year} · </span><RequestMeta job={job} demo={demo}/>
           {live && <span className="request-by">Requested by {job.mine===false ? job.requester : "you"}{job.source==="discord" && <span className="discord-source"> via Discord</span>}</span>}
-          <Status job={job} demo={demo}/>
+          <Status job={job} demo={demo} card/>
         </div>
-        <time dateTime={job.createdAt}>Requested {new Date(job.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
-          {job.completedAt && <span>Completed {new Date(job.completedAt).toLocaleDateString(undefined,{dateStyle:"medium"})}</span>}
-        </time>
-      </button>
-    )}
+        <StatusBadge job={job} demo={demo}/>
+        {job.status === "complete"
+          ? plexUrl && <Watch url={plexUrl}/>
+          : <time dateTime={job.createdAt}>Requested {new Date(job.createdAt).toLocaleDateString(undefined, {dateStyle:"medium"})}</time>}
+      </article>;
+    })}
   </section>;
 }
 
@@ -318,6 +349,7 @@ export function Details({ id, seed, configure, session, jobs, close, submitted, 
   const seasons = [...new Set(episodes.map(e=>e.season))].sort((a,b)=>b-a);
   const managed = !show && (media?.plexKey || media?.inLibrary);
   const related = jobs.filter(j=>j.media.id===id);
+  const displayed = related.find(job=>job.transfer) ?? related[0];
   const running = related.some(j=>j.status==="searching");
   const prior = [...related.filter(active).map(j=>j.selection), ...(drafting ? drafts.filter(d=>d.media.id===id) : [])];
   type Row = TitleInfo["episodes"][number];
@@ -390,7 +422,7 @@ export function Details({ id, seed, configure, session, jobs, close, submitted, 
             <Button variant="outlined" className="secondary" disabled={pending} onClick={()=>setPreview(true)}><ArrowDownToLine/>Preview downloads</Button>}
           {!preview && media.plexUrl && <Watch url={media.plexUrl}/>}
           {!preview && !show && !managed && info && !prior.length && <Button variant="solid" className="primary" onClick={()=>setMovie(true)}><Plus/> Request movie</Button>}
-          {!preview && managed && !media.plexUrl && <span className="known"><CircleCheck size={18}/>Already in library</span>}
+          {!preview && managed && !media.plexUrl && !displayed?.transfer && <span className="known"><CircleCheck size={18}/>Already in library</span>}
           {!preview && (drafts.some(d=>d.media.id===id) || related.length>0) &&
             <Button variant="outlined" className="secondary" onClick={history}>View requests</Button>}
         </div>
@@ -399,7 +431,7 @@ export function Details({ id, seed, configure, session, jobs, close, submitted, 
     {!info && !error && <Loading/>}
     {error && !reviewing && <Callout.Root variant="muted" severity="error" announcement="urgent">{error}<Callout.Action onClick={()=>setRetry(n=>n+1)}>Retry</Callout.Action></Callout.Root>}
     {info && preview && <DownloadPreview info={info} close={()=>setPreview(false)}/>}
-    {!preview && related[0] && <div className="result"><Status job={related[0]} demo={demo}/></div>}
+    {!preview && displayed && <div className="result"><Status job={displayed} demo={demo}/></div>}
     {!preview && show && info && <>
       <div className="season-bar">
         <h2>Seasons</h2>

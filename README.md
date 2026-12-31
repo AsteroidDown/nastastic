@@ -55,7 +55,15 @@ Start typing to see **On Plex** matches from your current library immediately. *
 
 ## Live request history
 
-While Requests is open in live mode, the page checks Radarr and Sonarr roughly every eight seconds. Progress reflects the bytes in remaining downloads for the selected movie or episodes. Season packs count once. The ETA uses the longest remaining estimate and is unavailable if any pending download lacks an estimate. Episode counts show what is already available on Plex. Short stages such as importing may pass between refreshes. Import errors show a summary without private paths or release names.
+In live mode, Requests and movie details refresh about every three seconds. For direct progress, speed and ETA, configure the [qBittorrent Web UI API](https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-5.0%29) in the website's private environment file.
+
+- Set `QBITTORRENT_URL` to the Web UI base URL reachable by the website container. Include any reverse proxy prefix and omit `/api/v2`.
+- Set `QBITTORRENT_USERNAME` and `QBITTORRENT_PASSWORD` to the Web UI credentials. Leave both empty only if this connection already has trusted access. Keep the Web UI private and use HTTPS when available.
+- Recreate the website container after changing the environment. No additional browser configuration is needed.
+
+The server uses Radarr and Sonarr queue entries to identify matching torrent hashes. New downloads can take one queue refresh to appear. Once matched, the server reads qBittorrent directly until import. When qBittorrent is unconfigured, unreachable or missing a match, the page falls back to queue data without speed. Check the website logs for connection or login errors. Radarr and Sonarr still report import issues, and Plex confirms availability.
+
+Progress reflects the bytes in remaining downloads for the selected movie or episodes. Season packs count once. The ETA uses the longest remaining estimate and is unavailable if any pending download lacks an estimate. Episode counts show what is already available on Plex. Short stages such as importing may pass between refreshes. Import errors show a summary without private paths or release names.
 
 Keep the writable `.data` volume private and mounted across upgrades. It holds encrypted login records and request history grouped by Plex server. Signed-in members can see submitted website requests including the requester's Plex display name, selection, dates and status. Drafts remain private. New Discord requests appear in All requests with the Discord display name and source. My requests uses Plex account IDs only. No older Discord messages are imported. Use the same private, writable REQUEST_ALERT_DIR mount on both apps. The website reads bot events during authenticated shared history refreshes and removes them after saving. This never triggers a second search or a private Discord alert.
 
